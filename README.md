@@ -8,9 +8,10 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
 - **Client:** Larkhall Coffee Roasters (Maya), checked by her accountant Fiona
 - **Level reached:** Level 1 (one question answered, numbers traced to file and line, assumptions stated, honest limits).
   Level 2 (voice what-ifs) is built but has not been tried with a live ElevenLabs agent yet.
-- **What it does:** a guided six-step "Cashflow Check" that answers Maya's *"Can I afford the Steamline deal before they
-  pay me?"*, keeps it marked **Draft – not checked by Fiona** until Fiona confirms every assumption, and flags a
-  suspicious bank-details change email.
+- **What it does:** a phone-style "Cashflow Check" app. Maya gets a live **Updates** timeline answering *"Can I afford
+  the Steamline deal before they pay me?"*, can **Ask** follow-ups, and Fiona works through a **review queue**. Everything
+  stays marked **Draft – not checked by Fiona** until Fiona approves every assumption. It also flags a suspicious
+  bank-details change email.
 - **What is mocked / assumed:** the data is Keane & Keith's synthetic pack. Numbers that are not in the files (Steamline
   price per kg, green-coffee cost, roasting loss, other costs, carton size, buying and invoicing timing, usual weekly sales
   and costs) are yellow *assumption* boxes. Nothing is sent or decided automatically; Fiona's decisions are saved in the
@@ -20,43 +21,39 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
 - **Credit:** Keane & Keith synthetic data, Alfrd
 - **Next:** an Open Banking feed, not built yet. Another client can be added in `js/config.js`.
 
-## Open the page
+## Open the app
 
-- **Online:** https://oyuuro.github.io/alfrd-hackathon/ (works once GitHub Pages is switched on).
-- **On your computer:** download this repo and double-click `index.html` to open it in your browser.
+- **Online:** https://oyuuro.github.io/alfrd-hackathon/
+- It loads Larkhall's files from `data/` straight away; there is nothing to upload. They are byte-for-byte copies of
+  the pack files (listed in `data/manifest.json`), so source links still point to the original file and line.
+- **On your computer:** browsers block a double-clicked page from reading `data/`. Run `python3 -m http.server` in
+  the repo folder and open http://localhost:8000, or use **Open data pack (.zip)** at the bottom of Updates.
 
-It opens Cashflow Check (below). The list of every file in the pack is on `files.html`, linked at the top
-of the page, grouped by `clients/`, `this-week/` and `firm/`. The zip is read inside your browser only - nothing is uploaded anywhere.
+## How it works
 
-## Cashflow Check (Advise route, "Deal or no deal")
-
-Open `index.html` (or the GitHub Pages site) and pick the original pack zip. Fiona, the accountant, goes through six steps top to bottom:
-
-1. **Question from Maya** – the Steamline offer, read from the email, each term linked to its line.
-2. **What I read** – every file used and what was taken from it.
-3. **Answer** – a live yes/no verdict, three scenarios (no deal / 60 days / 30 days) and a daily balance chart. Under the
-   60-day card, one sentence gives the green-coffee cost per kg at which the lowest balance drops below £0.
-4. **What I'm not sure about** – the assumptions, sorted by how much they move the 60-day lowest balance, with a
-   break-even sentence for the top one. Each has **Confirm** / **Change** buttons, saved in this browser with a
-   timestamped decision log. The header reads "Draft – not checked by Fiona" until all are confirmed.
-5. **Spotted for Fiona** – any email asking to change a supplier's bank details from a look-alike web address.
-6. **Answer for Maya** – appears once every assumption is confirmed. Copy the text; nothing is sent.
-
-- Click any grey file badge to see the original line of text from the file.
-- **How this works and its limits** panel: what's read from files, what's assumed, what the tool can't know (roasting
-  capacity, Steamline's ability to pay, VAT timing), and that data stays in the browser.
-- **Voice (optional):** paste the ID of a public ElevenLabs Conversational AI agent. The page uses the official
-  `@elevenlabs/client` SDK and gives the agent one client tool, `run_forecast(customer_terms_days, price_per_kg,
-  kg_per_month)`, which runs our forecast in the browser and returns the lowest balance, its date and the date the balance
-  is back at £0. In the ElevenLabs dashboard, add a **client tool** named `run_forecast` with those three number
-  parameters and "wait for response" on. With no agent ID the voice panel stays hidden and the rest of the page works.
-- Nothing is uploaded. The page loads only the Chart.js chart library from the internet, plus the ElevenLabs SDK if you
-  start a voice chat.
-- Client-specific settings (file names, supplier codes, starting assumptions) are all in `js/config.js`. The
-  calculations are in `js/forecast.js`, and the page itself is in `js/app.js`.
-- `test.html` checks that switching 60 to 30 days moves only Steamline's payments, and leaves supplier payments on the
-  same dates. It runs by itself; pick the zip to run it on the real files too.
-- `files.html` lists every file in the pack.
+- **Guide** (shown on first open, re-open from the header): 3 short screens for Maya. "Connect Keane & Keith" is a demo
+  button; it uses the files already in the app. Maya picks text updates or "read updates aloud" (the browser's own voice).
+- **Updates:** "Where things stand" is pinned at the top and always recalculated. Below it is a timeline, newest first.
+  **Play this week** replays real events from the files in time order, one every 3 seconds. Replaying twice never
+  duplicates entries. When Fiona changes a number, a **Correction** entry says what changed and what the shortfall is now.
+- **Ask:** questions are answered only by fixed functions, never by an AI: `run_scenario(termsDays, firstMonthKg,
+  costPerKg)`, `explain_figure(id)`, `latest_update()` and `ask_fiona(question)`. Tax, legal or other advice questions go
+  to Fiona's list. If Maya types a new amount (e.g. "coffee costs £8 a kilo"), the app reads it back and, if she agrees,
+  sends it to Fiona as a proposed change.
+- **Fiona:** the review queue, with proposed changes, questions, the bank-details warning and the assumptions. Each has
+  Approve / Change / Hold (Reply / Hold for questions, Hold / Verified safe for the warning), saved with the time in the
+  decision log. Once every assumption is approved, the "Answer for Maya" box appears; **Publish to Maya** posts it to
+  Updates, and nothing leaves the app.
+- **Voice (optional, Ask tab):** the public ElevenLabs agent ID is pre-filled (it is an ID, not a secret key). The agent
+  gets the same functions as the Ask tab, all from `window.cashflowTools`: `run_scenario`, `explain_figure`,
+  `latest_update`, `ask_fiona`, `run_forecast`, `get_situation` and `what_would_change_the_answer`. Every voice tool call
+  is written to the tool log under the voice panel.
+- The look is deliberately plain. All styles are in `css/app.css`, with colours and sizes as variables.
+- Client-specific settings are in `js/config.js`, the calculations in `js/forecast.js` (unchanged), the timeline rules in
+  `js/timeline.js` and the app in `js/app.js`.
+- `test.html` checks that switching 60 to 30 days moves only Steamline's payments (on sample numbers, the files in `data/` and,
+  optionally, the zip), and that replaying the timeline twice gives the same entries.
+- `files.html` lists every file in a pack zip.
 
 ## Get the data pack (optional, for the Python starter scripts)
 

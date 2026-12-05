@@ -1,18 +1,18 @@
-// Cashflow Check: the guided page. Reads the pack with forecast.js and never changes its calculations.
+// Cashflow Check app: Updates, Ask and Fiona tabs. Reads the files with forecast.js and never changes its calculations.
 (function () {
   "use strict";
-  const F = window.Forecast;
+  const F = window.Forecast, T = window.Timeline;
   const $ = (id) => document.getElementById(id);
+
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = F.money0;
   const day = (s) => F.toDate(s).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const longDay = (s) => F.toDate(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-  let pack, cfg, source, state, A = {}, results, inp, chart;
+  let pack, cfg, SRC, state, A = {}, results, inp, chart;
   const fileCache = {};
 
-  // ---------- Source links and the side panel ----------
   const REG = [];
   const reg = (item) => (REG.push(item), REG.length - 1);
   const shortLoc = (line) => { const s = String(line || ""); return /^\d/.test(s) ? (/[–-]/.test(s) ? "lines " : "line ") + s : s.replace(/^text item/, "item"); };
@@ -23,8 +23,8 @@
     return `<button type="button" class="src" data-src="${reg({ type: "file", source })}" aria-label="Source: ${esc(name)} ${esc(loc)}. Opens the original text.">${esc(name)}${loc ? ", " + esc(loc) : ""}</button>`;
   }
   const calcBadge = (title, html) => `<button type="button" class="src calc" data-src="${reg({ type: "calc", title, html })}" aria-label="How this was worked out: ${esc(title)}">how it's worked out</button>`;
-  const assumeBadge = '<span class="tag">Assumption</span>';
-  const srcAny = (s) => !s ? "" : s === "assumption" ? assumeBadge : s === "calc" ? '<span class="tag plain">Calculated</span>' : badge(s);
+  const assumeBadge = '<span class="tag assume">Assumption</span>';
+  const srcAny = (s) => !s ? "" : s === "assumption" ? assumeBadge : s === "calc" ? '<span class="tag t-calc">Calculated</span>' : badge(s);
   const ICON = {
     check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
     alert: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5v4.5M8 11.2v.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -69,17 +69,17 @@
   });
 
   async function fileView(s) {
-    const entry = source && source.has(s.file);
+    const entry = SRC && SRC.has(s.file);
     const note = s.note ? `<p class="xs"><b>What was taken:</b> <span class="quote">${esc(s.note)}</span></p>` : "";
     if (!entry) return `${note}<p class="xs muted">This figure combines several files (${esc(s.file)}).</p>`;
     const m = String(s.line || "").match(/(\d+)(?:\s*[–-]\s*(\d+))?/);
     const [a, b] = m ? [+m[1], +(m[2] || m[1])] : [0, 0];
     let rows, label;
     if (/\.pdf$/i.test(s.file)) {
-      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await source.bytes(s.file)));
+      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await SRC.bytes(s.file)));
       label = "Text pieces read from the PDF (numbered in reading order):";
     } else {
-      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await source.bytes(s.file)).split(/\r?\n/);
+      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await SRC.bytes(s.file)).split(/\r?\n/);
       rows = fileCache[s.file];
       label = "Exactly as written in the file (highlighted line" + (b > a ? "s" : "") + " used):";
     }
@@ -95,6 +95,7 @@
     try { state = JSON.parse(localStorage.getItem(KEY())); } catch (e) { state = null; }
     state = state && typeof state === "object" ? state : {};
     state.values = state.values || {}; state.confirmed = state.confirmed || {}; state.log = state.log || []; state.spotted = state.spotted || {};
+    state.timeline = state.timeline || []; state.proposals = state.proposals || []; state.questions = state.questions || []; state.held = state.held || {};
     importLegacy();
   }
   // Decisions saved by the earlier version of this page ({ confirmed: { key: value }, log: [...] }) are copied in once.
@@ -117,7 +118,6 @@
   const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(state)); } catch (e) { /* storage may be off */ } };
   function log(text) { state.log.push({ t: new Date().toISOString(), text }); save(); renderLog(); }
 
-  // ---------- Assumptions: every number that is NOT in the files ----------
   function defs() {
     const d = cfg.assumptionDefaults, g = pack.green.rows[0], who = cfg.owner, buyer = cfg.buyer;
     return [
@@ -148,7 +148,6 @@
   const isConfirmed = (d) => !!state.confirmed[d.key] && state.confirmed[d.key].value === A[d.key];
   const allConfirmed = () => defs().every(isConfirmed);
 
-  // ---------- Scenarios and engine helpers ----------
   const SCEN = () => [
     { key: "none", name: "No deal", deal: false, termsDays: 0 },
     { key: "t60", name: `Deal, paid in ${pack.offer.termsDays.value} days`, deal: true, termsDays: pack.offer.termsDays.value },
@@ -166,8 +165,8 @@
   const lowest60 = (over) => F.forecast(F.makeInputs(pack, { ...A, ...over }), SCEN()[1]).lowest.low;
 
   // Smaller first month: first 4 weekly deliveries at kgFirst, the rest at the offered volume. Uses only F.buildEvents.
-  function smallerFirstMonth(kgFirst) {
-    const s = SCEN()[1], inp0 = F.makeInputs(pack, A), later = F.addDays(inp0.dealStart, 28);
+  function smallerFirstMonth(kgFirst, s = SCEN()[1], over = {}) {
+    const inp0 = F.makeInputs(pack, { ...A, ...over }), later = F.addDays(inp0.dealStart, 28);
     // run until 4 weeks after the first full-volume payment, so the low point isn't cut off
     const end = F.addDays(later, A.invoiceDelayDays + s.termsDays + 28);
     const base = { ...inp0, horizonEnd: end > inp0.horizonEnd ? end : inp0.horizonEnd };
@@ -214,7 +213,7 @@
     li.appendChild(pre); $("voiceLog").appendChild(li);
     return out;
   }
-  const NOT_LOADED = "The client files are not loaded yet. Ask the user to wait for the page to load or pick the zip file.";
+  const NOT_LOADED = "The client files are not loaded yet. Ask the user to wait a moment for the page to finish loading.";
   function runForecastTool(params) {
     if (!pack) return logTool("run_forecast", params, NOT_LOADED);
     const terms = Number(params && params.customer_terms_days), price = Number(params && params.price_per_kg), kg = Number(params && params.kg_per_month);
@@ -287,136 +286,7 @@
   window.getSituationTool = getSituation;
   window.whatWouldChangeTool = whatWouldChange;
   window.runForecastTool = runForecastTool;
-  const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
-  $("agentId").addEventListener("input", showVoice);
-  showVoice();
 
-  // ---------- Load ----------
-  const PACK_URL = "https://github.com/1337Xcode/alfrd-keane-keith-pack/releases/download/v1.0/keane-keith-pack-full.zip";
-  // On open: try the original pack zip; browsers usually block that (CORS), so fall back to the unchanged Larkhall files in data/.
-  async function autoLoad() {
-    $("loadError").textContent = ""; $("loadStatus").textContent = "Loading Larkhall's files…";
-    let src = null, how = "";
-    try { const r = await fetch(PACK_URL); if (!r.ok) throw new Error(r.status); src = F.zipSource(await r.arrayBuffer()); how = "the pack zip"; }
-    catch (e) { try { src = await F.urlSource("data/"); how = "data/ (unchanged copies of the pack files)"; } catch (e2) { src = null; } }
-    if (!src) { $("loadStatus").textContent = "Couldn't load the files automatically. Choose the pack zip below."; return; }
-    await loadFrom(src, how);
-  }
-  $("zip").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    await loadFrom(F.zipSource(await f.arrayBuffer()), f.name);
-  });
-  async function loadFrom(src, how) {
-    $("loadError").textContent = ""; $("loadStatus").textContent = "Reading the files…";
-    try {
-      source = src;
-      pack = await F.loadPack(src, window.DEFAULT_CLIENT);
-      cfg = pack.config;
-      loadState();
-      for (const d of defs()) A[d.key] = typeof state.values[d.key] === "number" ? state.values[d.key] : d.def;
-      renderStatic();
-      recalc();
-      $("flow").classList.remove("hidden"); document.body.classList.add("loaded"); observeSteps();
-      $("loadStatus").textContent = `Read ${pack.bankRows.length} bank lines, ${pack.files.emails.length} emails, 2 price lists, ${pack.files.invoices.length} sales invoices and the profile.`;
-      $("loadStatus").textContent += ` (Loaded from ${how}.)`;
-    } catch (err) {
-      $("loadStatus").textContent = "";
-      $("loadError").textContent = "Could not read the files: " + err.message;
-    }
-  }
-  autoLoad();
-
-  function renderStatic() {
-    $("clientName").textContent = "Client: " + cfg.business;
-    $("introTitle").textContent = `Can ${cfg.owner} afford it?`;
-    document.querySelector(".lead").textContent = `For ${cfg.accountant}: open ${cfg.owner}'s files, check what was found, confirm the assumptions, then copy a checked answer for ${cfg.owner}.`;
-    $("h1").textContent = `Question from ${cfg.owner}`;
-    $("h5").textContent = `Spotted for ${cfg.accountant}`;
-    $("h6").textContent = `Answer for ${cfg.owner}`;
-    $("railMaya").textContent = `Answer for ${cfg.owner}`;
-    renderQuestion(); renderRead(); renderSpotted(); renderOther(); renderLog();
-  }
-
-  function recalc() {
-    inp = F.makeInputs(pack, A);
-    results = SCEN().map((s) => ({ ...s, r: F.forecast(inp, s), events: F.buildEvents(inp, s) }));
-    results.forEach((x) => { x.series = daily(inp, x.events); });
-    renderStatus(); renderVerdict(); renderScenarios(); renderChart(); renderAssumptions(); renderMaya();
-  }
-
-  // Highlight the step in view (rail on desktop, stepper on mobile)
-  let observer = null;
-  function observeSteps() {
-    if (observer || !("IntersectionObserver" in window)) return;
-    const links = [...document.querySelectorAll(".rail a")];
-    const mark = (id) => links.forEach((a) => (a.dataset.step === id ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
-    observer = new IntersectionObserver((entries) => { entries.forEach((e) => { if (e.isIntersecting) mark(e.target.id); }); }, { rootMargin: "-30% 0px -60% 0px" });
-    document.querySelectorAll("section.step").forEach((s) => observer.observe(s));
-    mark("step1");
-  }
-
-  // ---------- 1. Question ----------
-  function renderQuestion() {
-    const o = pack.offer, kgWeek = (o.kgPerMonth.value * 12) / 52;
-    const fixed = /12-month/i.test(o.termsDays.source.note) && /fixed/i.test(o.termsDays.source.note);
-    $("question").innerHTML = `
-      <p class="quote-maya"><q>${esc(o.comment ? o.comment.value : "")}</q>${o.comment ? badge(o.comment.source) : ""}</p>
-      <p class="muted" style="max-width:44rem">Forwarded by ${esc(cfg.owner)} on <span class="tnum">${day(o.sentOn.value)}</span>${badge(o.sentOn.source)}, with an offer from ${esc(o.originalFrom ? o.originalFrom.value : cfg.buyer)}${o.originalFrom ? badge(o.originalFrom.source) : ""}.
-        What ${esc(cfg.owner)} needs to know: <b style="color:var(--ink)">can the business afford to take the ${esc(cfg.buyer)} deal before ${esc(cfg.buyer)} pays?</b></p>
-      <dl class="terms">
-        <dt>Volume</dt><dd class="tnum">About ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month${badge(o.kgPerMonth.source)} <span class="muted xs" style="font-weight:400">(about ${Math.round(kgWeek)} kg a week,${calcBadge("Kilos per week", `<p>${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month × 12 months ÷ 52 weeks = <b>${kgWeek.toFixed(1)} kg a week</b>.</p><p>${badge(o.kgPerMonth.source)}</p>`)})</span></dd>
-        <dt>Deliveries</dt><dd class="tnum">Weekly from ${longDay(o.startDate.value)}${badge(o.startDate.source)}</dd>
-        <dt>Payment</dt><dd class="tnum">${o.termsDays.value} days from invoice${badge(o.termsDays.source)}</dd>
-        ${fixed ? `<dt>Contract</dt><dd>12 months, one price fixed for the year${badge(o.termsDays.source)}</dd>` : ""}
-        ${o.cafes ? `<dt>Customer</dt><dd class="tnum">${o.cafes.value} cafés${badge(o.cafes.source)}</dd>` : ""}
-        ${o.replyBy ? `<dt>Reply needed by</dt><dd class="tnum">${longDay(o.replyBy.value)}${badge(o.replyBy.source)}</dd>` : ""}
-      </dl>`;
-  }
-
-  // ---------- 2. What I read ----------
-  function renderRead() {
-    const p = pack.profile, bag = F.packagingRow(pack, cfg.packaging.bag), carton = F.packagingRow(pack, cfg.packaging.carton);
-    const item = (t) => `<span class="item tnum">${t}</span>`;
-    const rows = [
-      [`Bank statements (${pack.bankFiles.length} CSV files)`,
-        item(`Opening balance ${money(pack.opening.value)} on ${day(pack.opening.date)}${badge(pack.opening.source)}`) +
-        pack.monthEnds.map((m) => item(`${day(m.date)}: ${money(m.balance)}${badge(m.source)}`)).join("") +
-        item(`Rent paid ${pack.rentRows.length} times${pack.rentRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
-        item(`Loan paid ${pack.loanRows.length} times${pack.loanRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
-        item(`Weekly averages ${money(pack.baseline.weeklyIn.value)} in, ${money(pack.baseline.weeklyOut.value)} out${calcBadge("Weekly averages", `<p>All money in, and all money out except rent and loan, across every bank statement, divided by ${pack.baseline.weeks.toFixed(1)} weeks.</p><p>Money in: <b>${money(pack.baseline.weeklyIn.value)}</b> a week. Money out: <b>${money(pack.baseline.weeklyOut.value)}</b> a week.</p><p class="muted xs">${esc(pack.baseline.weeklyIn.source.note)}</p>`)}`)],
-      [pack.files.profile.split("/").pop(),
-        item(`Rent ${money(p.rent.value)} on the ${p.rent.day}${p.rent.day === 1 ? "st" : "th"}${badge(p.rent.source)}`) +
-        item(`Loan ${money(p.loan.value)} on the ${p.loan.day}th${badge(p.loan.source)}`) +
-        item(`Supplier terms ${p.supplierTermsDays.value} days${badge(p.supplierTermsDays.source)}`)],
-      [`${cfg.buyer} email`, item(`The offer terms in step 1${badge(pack.offer.kgPerMonth.source)}`)],
-      [`Green coffee price list`,
-        pack.green.rows.map((r) => item(`${esc(r.code)} ${F.money(r.price)}/kg${badge(r.source)}`)).join("") +
-        (pack.green.validTo ? item(`Valid until ${day(pack.green.validTo.value)}${badge(pack.green.validTo.source)}`) : "")],
-      [`Packaging price list`,
-        item(`1 kg bags ${money(bag.price)} per 1,000${badge(bag.source)}`) + item(`Cartons ${money(carton.price)} per 100${badge(carton.source)}`) +
-        (pack.packaging.vatPct ? item(`VAT ${pack.packaging.vatPct.value}%${badge(pack.packaging.vatPct.source)}`) : "") +
-        (pack.packaging.termsDays ? item(`Terms ${pack.packaging.termsDays.value} days${badge(pack.packaging.termsDays.source)}`) : "")],
-    ];
-    if (pack.archRivalPrice) rows.push([`Sales invoice ${pack.archRivalPrice.source.file.split("/").pop()}`, item(`${esc(cfg.product)} at ${F.money(pack.archRivalPrice.value)}/kg, the latest café price of ${pack.files.invoices.length} invoices checked${badge(pack.archRivalPrice.source)}`)]);
-    if (pack.holidaySource) rows.push(["Bank holidays", item(`Rent and loan move to the next working day${badge(pack.holidaySource)}`)]);
-    rows.push([`${pack.files.emails.length} emails`, item("Checked for requests to change bank details (step 5)")]);
-    $("read").innerHTML = rows.map(([t, what]) => `<li><div class="file">${esc(t)}</div><div class="what">${what}</div></li>`).join("");
-  }
-
-  // ---------- Check status (in the answer panel) ----------
-  function renderStatus() {
-    const ds = defs(), n = ds.filter(isConfirmed).length, el = $("checkStatus");
-    if (n === ds.length) {
-      const last = ds.map((d) => state.confirmed[d.key].t).sort().pop(), dt = new Date(last);
-      const when = dt.toDateString() === new Date().toDateString() ? dt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : time(last);
-      el.className = "check ok"; el.innerHTML = `${ICON.check} Checked by ${esc(cfg.accountant)} at ${esc(when)}`;
-    } else {
-      el.className = "check draft"; el.innerHTML = `${ICON.draft} Draft – not checked by ${esc(cfg.accountant)} (${n} of ${ds.length} confirmed)`;
-    }
-  }
-
-  // ---------- 3. Answer ----------
   const gap = (low) => Math.max(0, A.buffer - low);
   const relPay = (low, first) => { const n = F.daysBetween(low, first); return n > 0 ? `${n} day${n > 1 ? "s" : ""} before` : n < 0 ? `${-n} day${n < -1 ? "s" : ""} after` : "on the day of"; };
   const dayLong = (s) => F.toDate(s).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -435,40 +305,6 @@
       <p>+ ${x.termsDays} days to pay ${x.termsDays === o.termsDays.value ? badge(o.termsDays.source) : '<span class="tag plain">option being tested</span>'}</p>
       <p>= <b>${longDay(x.r.firstReceipt)}</b></p>`);
   }
-  function renderVerdict() {
-    const [, d60, d30] = results, terms = pack.offer.termsDays.value, s60 = gap(d60.r.lowest.low);
-    $("verdictChip").className = "chip " + (s60 > 0 ? "bad" : "good");
-    $("verdictChip").innerHTML = s60 > 0 ? `${ICON.alert} Shortfall` : `${ICON.check} Stays above ${money(A.buffer)}`;
-    $("verdict").innerHTML = s60 > 0
-      ? `Not on ${terms}-day terms. ${esc(cfg.owner)} would be <span class="tnum">${money(s60)}</span> short on <span class="tnum">${dayLong(d60.r.lowest.lowDate)}</span>.`
-      : `Yes, on ${terms}-day terms. ${esc(cfg.owner)}'s balance stays above <span class="tnum">${money(A.buffer)}</span>.`;
-    const alt = gap(d30.r.lowest.low) > 0
-      ? `On ${d30.termsDays}-day terms ${esc(cfg.owner)} would still be about ${money(gap(d30.r.lowest.low))} short.`
-      : `On ${d30.termsDays}-day terms the balance stays above ${money(A.buffer)}: the lowest point is ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}.`;
-    $("verdictSub").innerHTML = (s60 > 0
-      ? `The lowest point comes ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${esc(cfg.buyer)}'s first payment on ${longDay(d60.r.firstReceipt)}. `
-      : `The lowest point is ${money(d60.r.lowest.low)} on ${longDay(d60.r.lowest.lowDate)}. `) + alt;
-  }
-  function renderScenarios() {
-    const sel = (x) => (x.key === selected ? " sel" : "");
-    const cells = (f) => results.map((x) => `<td class="col anim${sel(x)}" data-col="${x.key}">${f(x)}</td>`).join("");
-    $("scenarios").innerHTML = `<table class="scen"><thead><tr><th scope="col"><span class="muted xs" style="font-weight:400">Scenario</span></th>${results.map((x) => `<th scope="col" class="anim${sel(x)}" data-col="${x.key}"><button type="button" data-select="${x.key}" aria-pressed="${x.key === selected}">${esc(short(x))}</button></th>`).join("")}</tr></thead>
-      <tbody>
-        <tr><th scope="row">Lowest balance</th>${cells((x) => `<span class="big tnum${x.r.lowest.low < A.buffer ? " neg" : ""}">${money(x.r.lowest.low)}</span>${lowCalc(x)}`)}</tr>
-        <tr><th scope="row">Date</th>${cells((x) => `<span class="tnum">${longDay(x.r.lowest.lowDate)}</span>`)}</tr>
-        <tr><th scope="row">First ${esc(cfg.buyer)} payment</th>${cells((x) => x.r.firstReceipt ? `<span class="tnum">${longDay(x.r.firstReceipt)}</span>${firstCalc(x)}` : '<span class="muted">None</span>')}</tr>
-        <tr><th scope="row">Result</th>${cells((x) => gap(x.r.lowest.low) > 0 ? `<span class="neg">Shortfall</span>` : `<span>Stays above ${money(A.buffer)}</span>`)}</tr>
-      </tbody></table>`;
-    $("breakEven").innerHTML = greenBreakEven();
-  }
-  $("scenarios").addEventListener("click", (e) => {
-    if (e.target.closest("[data-src]")) return;
-    const c = e.target.closest("[data-col],[data-select]");
-    if (!c) return;
-    selected = c.dataset.select || c.dataset.col;
-    renderScenarios(); renderChart();
-    const b = document.querySelector(`[data-select="${selected}"]`); if (b && e.target.closest("[data-select]")) b.focus();
-  });
 
   // Green-coffee cost per kg at which the 60-day lowest balance first drops below £0 (higher cost = lower balance).
   function greenBreakEven() {
@@ -550,14 +386,7 @@
           x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
     });
   }
-  $("tableToggle").addEventListener("click", () => {
-    const open = $("tableToggle").getAttribute("aria-expanded") === "true";
-    $("tableToggle").setAttribute("aria-expanded", String(!open));
-    $("tableToggle").textContent = open ? "Show as table" : "Hide table";
-    $("chartTable").classList.toggle("hidden", open);
-  });
 
-  // ---------- 4. What I'm not sure about ----------
   function impacts() {
     const base = results[1].r.lowest.low;
     return defs().map((d) => {
@@ -583,64 +412,7 @@
       ? `${cfg.owner} stays short unless ${d.name} ${move} ${fmtVal(d, X)} (now ${fmtVal(d, v)}).`
       : `If ${d.name} ${move} ${fmtVal(d, X)}, ${cfg.owner} runs short (now ${fmtVal(d, v)}).`;
   }
-  function renderAssumptions() {
-    const focused = document.activeElement && document.activeElement.id;
-    const list = impacts();
-    $("assumptions").innerHTML = list.map((x, i) => {
-      const d = x.d, c = state.confirmed[d.key], ok = isConfirmed(d), changed = c && !ok;
-      const deltaTxt = d.impactAbs ? `${d.impactAbs} ${d.unit === "%" ? "points" : d.unit}` : "10%";
-      return `<div class="a-item anim${i === 0 ? " top" : ""}">
-        <div>
-          <div class="a-name"><label for="a_${d.key}">${esc(d.label)}</label><span class="tag">Assumption</span><span class="rank">${d.noImpact ? "Answer setting" : i === 0 ? "Biggest effect" : "#" + (i + 1)}</span></div>
-          <p class="a-text" id="r_${d.key}">${esc(d.reason)}${d.src ? badge(d.src) : ""}</p>
-          <p class="a-text">Question for ${esc(cfg.accountant)}: ${esc(d.ask(A[d.key]))}</p>
-          ${d.noImpact ? "" : `<p class="a-text">Effect: ${deltaTxt} higher or lower moves the lowest ${pack.offer.termsDays.value}-day balance by about <b class="tnum" style="color:var(--ink)">${money(x.impact)}</b>.</p>`}
-        </div>
-        <div>
-          <div class="a-ctrl"><input type="number" id="a_${d.key}" data-key="${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(d.min) ? ` min="${d.min}"` : ""}${d.max != null ? ` max="${d.max}"` : ""} aria-describedby="r_${d.key}">
-            <span class="unit">${esc(d.unit)}</span>
-            <button type="button" class="btn anim" data-confirm="${d.key}" aria-pressed="${ok}" aria-label="Confirm: ${esc(d.label)}">${ok ? "Confirmed" : "Confirm"}</button>
-            <button type="button" class="btn quiet" data-change="${d.key}" aria-label="Change value: ${esc(d.label)}">Change value</button></div>
-          <p class="a-state ${ok ? "ok" : changed ? "changed" : ""}">${ok ? `Confirmed by ${esc(cfg.accountant)}, ${esc(time(c.t))}` : changed ? "Changed – confirm to lock in" : "Not checked yet"}</p>
-        </div>
-        <span class="err-msg" id="e_${d.key}" role="alert"></span>
-        ${i === 0 ? `<p class="breakeven">${esc(breakEven(x))}</p>` : ""}</div>`;
-    }).join("");
-    if (focused && $(focused)) $(focused).focus();
-  }
-  $("assumptions").addEventListener("change", (e) => {
-    const el = e.target.closest("input[data-key]");
-    if (!el) return;
-    const d = defs().find((x) => x.key === el.dataset.key), v = parseFloat(el.value);
-    const ok = !isNaN(v) && v >= d.min && (d.max == null || v <= d.max);
-    el.setAttribute("aria-invalid", String(!ok));
-    $("e_" + d.key).textContent = ok ? "" : `Not used: enter a number${isFinite(d.min) ? " from " + d.min : ""}${d.max != null ? " to " + d.max : ""}.`;
-    if (!ok || v === A[d.key]) return;
-    log(`Changed "${d.label}" from ${fmtVal(d, A[d.key])} to ${fmtVal(d, v)}`);
-    A[d.key] = v; state.values[d.key] = v; delete state.confirmed[d.key]; save();
-    recalc();
-  });
-  $("assumptions").addEventListener("click", (e) => {
-    const c = e.target.closest("[data-confirm]"), ch = e.target.closest("[data-change]");
-    if (c) {
-      const d = defs().find((x) => x.key === c.dataset.confirm);
-      const el = $("a_" + d.key), v = parseFloat(el.value);
-      if (!isConfirmed(d) && (isNaN(v) || v !== A[d.key])) {
-        el.setAttribute("aria-invalid", "true");
-        $("e_" + d.key).textContent = "Enter a valid number (and press Enter) before confirming.";
-        el.focus(); return;
-      }
-      if (isConfirmed(d)) { delete state.confirmed[d.key]; log(`Reopened "${d.label}"`); }
-      else { state.confirmed[d.key] = { t: new Date().toISOString(), value: A[d.key] }; log(`Confirmed "${d.label}" = ${fmtVal(d, A[d.key])}`); }
-      save(); recalc();
-      const again = document.querySelector(`[data-confirm="${d.key}"]`); if (again) again.focus();
-    }
-    if (ch) {
-      const d = defs().find((x) => x.key === ch.dataset.change);
-      log(`Asked to change "${d.label}" (now ${fmtVal(d, A[d.key])})`);
-      const el = $("a_" + d.key); el.focus(); el.select();
-    }
-  });
+
   function renderOther() {
     const o = pack.offer, items = [];
     if (pack.green.validTo) items.push(`The green-coffee prices are only agreed until ${day(pack.green.validTo.value)} ${badge(pack.green.validTo.source)}, but ${esc(cfg.buyer)} starts ${day(o.startDate.value)} and wants one price for 12 months ${badge(o.termsDays.source)}.`);
@@ -654,66 +426,17 @@
     $("log").innerHTML = state.log.slice().reverse().map((l) => `<li><span class="muted">${esc(time(l.t))}</span> – ${esc(l.text)}</li>`).join("") || '<li class="muted">No decisions yet.</li>';
     $("logBox").querySelector("summary").textContent = `Decision log (${state.log.length})`;
   }
-  $("resetBtn").addEventListener("click", () => {
-    if (!window.confirm("Clear every confirmation, change and decision saved in this browser?")) return;
-    state = { values: {}, confirmed: {}, log: [], spotted: {}, legacyImported: true }; save();
-    if (cfg.legacyCheckKey) try { localStorage.removeItem(cfg.legacyCheckKey); } catch (e) { /* storage may be off */ }
-    for (const d of defs()) A[d.key] = d.def;
-    renderStatic(); recalc();
-  });
 
-  // ---------- 5. Spotted ----------
   function markDiff(a, b) {
     let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
     let s = 0; while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
     return esc(a.slice(0, p)) + (a.length - s > p ? `<mark>${esc(a.slice(p, a.length - s))}</mark>` : "<mark>&#8203;</mark>") + esc(a.slice(a.length - s));
   }
-  function renderSpotted() {
-    const list = pack.spotted;
-    if (!list.length) { $("spotted").innerHTML = `<p class="row">Nothing spotted. ${pack.files.emails.length} emails checked for bank-detail change requests from look-alike addresses.</p>`; return; }
-    $("spotted").innerHTML = list.map((s, i) => {
-      const st = state.spotted[s.id], r = s.request, g = s.genuine;
-      const rw = r.name.split(/\s+/), gw = g.name.split(/\s+/);
-      let n = 0; while (n < rw.length && n < gw.length && rw[n].toLowerCase() === gw[n].toLowerCase()) n++;
-      const supplier = n ? gw.slice(0, n).join(" ") : g.name;
-      const when = (h) => { const d = h && new Date(h.value); return d && !isNaN(d) ? time(d.toISOString()) : h ? h.value : ""; };
-      return `<div class="spot" role="group" aria-labelledby="sp${i}">
-        <h3 id="sp${i}">Possible fake request to change bank details</h3>
-        <p>An email asks ${esc(cfg.owner)} to pay <b>${esc(supplier)}</b> into a new bank account, but it came from a web address ${s.distance} character${s.distance > 1 ? "s" : ""} different from the one they normally use.</p>
-        <div class="domains">
-          <div><div class="lbl">Usual address${badge(g.from.source)}</div><div class="domain">${esc(s.usualDomain)}</div></div>
-          <div><div class="lbl">This request came from${badge(r.from.source)}</div><div class="domain">${markDiff(s.lookalikeDomain, s.usualDomain)}</div></div>
-        </div>
-        <dl>
-          <dt>The request</dt><dd><span class="tnum">${esc(when(r.date))}</span>, “${esc(r.subject ? r.subject.value : "")}”<br>“${esc(r.ask.note)}”${badge(r.ask)}</dd>
-          <dt>New details</dt><dd>${r.details.map((x) => `“${esc(x.note)}”${badge(x)}`).join("<br>")}</dd>
-          <dt>Earlier genuine email</dt><dd><span class="tnum">${esc(when(g.date))}</span>, “${esc(g.subject ? g.subject.value : "")}”${badge(g.from.source)}
-            ${s.usualDetails ? `<br>Usual details: “${esc(s.usualDetails.note)}”${badge(s.usualDetails)}` : ""}</dd>
-          ${s.phone ? `<dt>Phone number</dt><dd class="tnum"><b>${esc(s.phone.value)}</b>${badge(s.phone.source)}</dd>` : ""}
-        </dl>
-        <p class="hold">Hold – call the supplier on the number from the earlier genuine email${s.phone ? ` (${esc(s.phone.value)})` : ""} before changing any payment details.</p>
-        <div class="actions">
-          <button type="button" class="btn quiet anim" data-spot="${i}" data-status="Held" aria-pressed="${!!st && st.status === "Held"}">Held</button>
-          <button type="button" class="btn quiet anim" data-spot="${i}" data-status="Verified safe" aria-pressed="${!!st && st.status === "Verified safe"}">Verified safe</button>
-          <span class="xs muted">Status: ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided"}</span>
-        </div></div>`;
-    }).join("");
-  }
-  $("spotted").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-spot]");
-    if (!b) return;
-    const s = pack.spotted[+b.dataset.spot];
-    state.spotted[s.id] = { status: b.dataset.status, t: new Date().toISOString() };
-    log(`Marked the bank-details request from ${s.lookalikeDomain} as "${b.dataset.status}"`);
-    renderSpotted();
-    const again = document.querySelector(`[data-spot="${b.dataset.spot}"][data-status="${b.dataset.status}"]`); if (again) again.focus();
-  });
 
-  // ---------- 6. Answer for the client ----------
   function renderMaya() {
     const ds = defs(), left = ds.filter((d) => !isConfirmed(d)).length;
     if (left) {
-      $("mayaAnswer").innerHTML = `<p class="locked">This appears once ${esc(cfg.accountant)} has confirmed all ${ds.length} assumptions in step 4 (${left} still to check). Nothing here is sent anywhere.</p>`;
+      $("mayaAnswer").innerHTML = `<p class="locked">This appears once ${esc(cfg.accountant)} has confirmed all ${ds.length} assumptions in the list above (${left} still to check). Nothing here is sent anywhere.</p>`;
       return;
     }
     const focused = document.activeElement && document.activeElement.id;
@@ -748,8 +471,8 @@
         <input type="number" id="firstMonthKg" min="0" max="${o.kgPerMonth.value}" step="50" value="${kg}"></div>
       <label for="mayaText" class="xs muted">Message for ${esc(who)} (you can edit it before copying)</label>
       <textarea id="mayaText">${esc(text)}</textarea>
-      <div class="actions"><button type="button" class="btn" id="copyBtn">Copy answer</button><span id="copyMsg" class="xs" role="status" aria-live="polite"></span>
-        <span class="xs muted">Nothing is sent – paste it into your own email.</span></div></div>`;
+      <div class="actions"><button type="button" class="btn" id="publishBtn">Publish to ${esc(who)}</button><button type="button" class="btn quiet" id="copyBtn">Copy answer</button><span id="copyMsg" class="xs" role="status" aria-live="polite"></span>
+        <span class="xs muted">Publish posts it to the Updates tab in this app. Nothing is sent anywhere.</span></div></div>`;
     if (focused && $(focused)) $(focused).focus();
   }
   $("mayaAnswer").addEventListener("change", (e) => {
@@ -760,10 +483,574 @@
     state.values.firstMonthKg = v; save(); renderMaya();
   });
   $("mayaAnswer").addEventListener("click", async (e) => {
+    if (e.target.id === "publishBtn") {
+      const t = new Date().toISOString();
+      post({ id: "answer-" + t, t, type: "answer", kind: "answer", headline: `${cfg.accountant}'s answer on the ${cfg.buyer} offer`, body: $("mayaText").value, sources: [] });
+      log(`Published the answer to ${cfg.owner}'s Updates`); renderTimeline();
+      $("copyMsg").textContent = "Published to Updates.";
+      return;
+    }
     if (e.target.id !== "copyBtn") return;
     const t = $("mayaText");
     try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand("copy"); }
     $("copyMsg").textContent = "Copied.";
     log(`Copied the answer for ${cfg.owner}`);
   });
+  // ---------- Tabs ----------
+  const TABS = ["updates", "ask", "fiona"];
+  function showTab(name, focus) {
+    TABS.forEach((t) => { const on = t === name; $("t-" + t).setAttribute("aria-selected", String(on)); $("t-" + t).tabIndex = on ? 0 : -1; $("tab-" + t).hidden = !on; });
+    if (focus) $("t-" + name).focus();
+    window.scrollTo(0, 0);
+  }
+  document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) showTab(b.id.slice(2)); });
+  document.querySelector(".tabs").addEventListener("keydown", (e) => {
+    const i = TABS.indexOf(document.activeElement.id.slice(2));
+    if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    e.preventDefault(); showTab(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length], true);
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("#tableToggle");
+    if (t) {
+      const open = t.getAttribute("aria-expanded") === "true";
+      t.setAttribute("aria-expanded", String(!open)); t.textContent = open ? "Show as table" : "Hide table";
+      $("chartTable").classList.toggle("hidden", open);
+    }
+    const g = e.target.closest("[data-goto]");
+    if (g) showTab(g.dataset.goto, true);
+  });
+
+  // ---------- Preferences and onboarding (this browser only) ----------
+  const PREFS = "cashflow-check:prefs";
+  let prefs = {};
+  try { prefs = JSON.parse(localStorage.getItem(PREFS)) || {}; } catch (e) { prefs = {}; }
+  const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (e) { /* storage may be off */ } };
+  const canSpeak = "speechSynthesis" in window;
+  function applyPrefs() { $("readAloud").classList.toggle("hidden", prefs.updates !== "voice" || !canSpeak); }
+  function speak(text) {
+    if (prefs.updates !== "voice" || !canSpeak) return;
+    const u = new SpeechSynthesisUtterance(text); u.lang = "en-GB"; window.speechSynthesis.speak(u);
+  }
+  $("readAloud").addEventListener("click", () => {
+    if (!canSpeak) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(`${$("pinVerdict").textContent} ${$("pinStatus").textContent}`); u.lang = "en-GB"; window.speechSynthesis.speak(u);
+  });
+  const ob = $("onboard");
+  function obScreen(n) {
+    ob.querySelectorAll("[data-screen]").forEach((s) => { s.hidden = s.dataset.screen !== String(n); });
+    const h = ob.querySelector(`[data-screen="${n}"] h2`); h.tabIndex = -1; h.focus();
+  }
+  function openGuide() {
+    if (typeof ob.showModal !== "function") return;
+    ob.querySelectorAll("input[name=pref]").forEach((r) => { r.checked = r.value === (prefs.updates || "text"); });
+    if (!ob.open) ob.showModal();
+    obScreen(1);
+  }
+  ob.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ob]");
+    if (!b) return;
+    const v = b.dataset.ob;
+    if (v === "close" || v === "start") {
+      if (v === "start") prefs.updates = ob.querySelector("input[name=pref]:checked").value;
+      prefs.onboarded = true; savePrefs(); ob.close(); applyPrefs(); $("guideBtn").focus();
+      return;
+    }
+    if (b.id === "obConnect") { prefs.connected = true; savePrefs(); }
+    obScreen(+v);
+  });
+  ob.addEventListener("close", () => { prefs.onboarded = true; savePrefs(); });
+  $("guideBtn").addEventListener("click", openGuide);
+  const base = (f) => String(f).split("/").pop();
+  function renderObFiles() {
+    const p = pack, inv = p.archRivalPrice ? [p.archRivalPrice.source.file] : [];
+    const groups = [["Bank statements", p.bankFiles], ["Business profile", [p.files.profile]], ["Price lists", [p.files.green, p.files.packaging]],
+      ["Sales invoice", inv], [`${cfg.buyer} offer email`, [p.files.offer]], [`Emails (${p.files.emails.length})`, p.files.emails], ["Bank holidays", p.holidaySource ? [p.holidaySource.file] : []]];
+    $("obFiles").innerHTML = groups.filter(([, f]) => f.length).map(([t, f]) =>
+      `<li><b>${esc(t)}</b>: ${esc(f.length > 4 ? f.slice(0, 3).map(base).join(", ") + ` and ${f.length - 3} more` : f.map(base).join(", "))}</li>`).join("");
+  }
+
+  // ---------- Loading: demo files on page load, or a zip the user opens ----------
+  async function loadDemo() {
+    $("loadStatus").textContent = "Reading the demo files…";
+    try {
+      await start(await F.urlSource("data/"), "Using the demo files in data/: unchanged copies of the client's files from the data pack.");
+    } catch (err) {
+      $("loadStatus").textContent = "";
+      $("pinVerdict").textContent = "The demo files could not be read.";
+      $("loadError").textContent = (location.protocol === "file:" ? "Browsers block this when the page is opened by double-click. Use the GitHub Pages link, or “Open data pack (.zip)” at the bottom of Updates. " : "") + "Details: " + err.message;
+    }
+  }
+  $("zip").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $("loadError").textContent = ""; $("loadStatus").textContent = "Reading the zip…";
+    try { await start(F.zipSource(await f.arrayBuffer()), `Using ${f.name}, read on this device only.`); }
+    catch (err) { $("loadStatus").textContent = ""; $("loadError").textContent = "Could not read the zip: " + err.message; }
+  });
+  async function start(source, note) {
+    const p = await F.loadPack(source, window.DEFAULT_CLIENT);
+    SRC = source; pack = p; cfg = p.config;
+    for (const k of Object.keys(fileCache)) delete fileCache[k];
+    loadState(); A = {};
+    for (const d of defs()) A[d.key] = typeof state.values[d.key] === "number" ? state.values[d.key] : d.def;
+    document.querySelectorAll(".acct").forEach((el) => { el.textContent = cfg.accountant; });
+    $("mayaTitle").textContent = `Answer for ${cfg.owner}`;
+    $("sourceNote").textContent = note;
+    renderChips(); renderObFiles(); renderOther(); renderLog();
+    recalc();
+    $("loadStatus").textContent = "";
+    $("sourceNote").textContent = `${note} Read ${p.bankRows.length} bank lines, ${p.files.emails.length} emails, 2 price lists, ${p.files.invoices.length} sales invoice${p.files.invoices.length > 1 ? "s" : ""} and the profile.`;
+  }
+  function recalc() {
+    inp = F.makeInputs(pack, A);
+    results = SCEN().map((s) => ({ ...s, r: F.forecast(inp, s), events: F.buildEvents(inp, s) }));
+    results.forEach((x) => { x.series = daily(inp, x.events); });
+    renderPinned(); renderTimeline(); renderQueue(); renderMaya();
+  }
+
+  // ---------- Where things stand (pinned, always live) ----------
+  const hm = (iso) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : time(iso); };
+  function status() {
+    const ds = defs(), n = ds.filter(isConfirmed).length;
+    if (n === ds.length) return { ok: true, text: `Checked by ${cfg.accountant} at ${hm(ds.map((d) => state.confirmed[d.key].t).sort().pop())}` };
+    return { ok: false, text: `Draft – not checked by ${cfg.accountant} (${n} of ${ds.length} assumptions confirmed)` };
+  }
+  function verdictText() {
+    const d60 = results[1], terms = pack.offer.termsDays.value, s60 = gap(d60.r.lowest.low);
+    return s60 > 0 ? `Not on ${terms}-day terms: ${cfg.owner} would be about ${T.about(s60)} short on ${dayLong(d60.r.lowest.lowDate)}.`
+      : `Yes on ${terms}-day terms: ${cfg.owner}'s balance stays above ${money(A.buffer)} (lowest about ${T.about(d60.r.lowest.low)}).`;
+  }
+  function renderPinned() {
+    const st = status(), [none, d60, d30] = results;
+    $("pinStatus").className = "check " + (st.ok ? "ok" : "draft");
+    $("pinStatus").innerHTML = (st.ok ? ICON.check : ICON.draft) + esc(st.text);
+    $("pinVerdict").textContent = verdictText();
+    $("pinBullets").innerHTML = [
+      `On ${d60.termsDays}-day terms the lowest balance is <b class="tnum">${money(d60.r.lowest.low)}</b> on ${longDay(d60.r.lowest.lowDate)}, ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${esc(cfg.buyer)}'s first payment (${day(d60.r.firstReceipt)}). <span class="tag t-calc">Calculated</span>${lowCalc(d60)}`,
+      `If ${esc(cfg.buyer)} pays in ${d30.termsDays} days: lowest <b class="tnum">${money(d30.r.lowest.low)}</b> on ${day(d30.r.lowest.lowDate)}. <span class="tag t-calc">Calculated</span>${lowCalc(d30)}`,
+      `Without the deal: lowest <b class="tnum">${money(none.r.lowest.low)}</b> on ${day(none.r.lowest.lowDate)}, starting from ${money(pack.opening.value)} in the bank${badge(pack.opening.source)}`,
+    ].map((t) => `<li>${t}</li>`).join("");
+  }
+
+  // ---------- Updates timeline ----------
+  const typeLabel = (t) => ({ files: "From your files", calc: "Calculated", needs: `Needs ${cfg.accountant}`, correction: "Correction", checked: `Checked by ${cfg.accountant}`, answer: `From ${cfg.accountant}` }[t] || t);
+  const typeClass = { calc: "t-calc", needs: "t-needs", correction: "t-correction", checked: "t-fiona", answer: "t-fiona" };
+  const newIds = new Set(), openIds = new Set();
+  const when = (e) => e.dateOnly ? new Date(e.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : time(e.t);
+  function post(entry) { state.timeline = T.upsert(state.timeline, entry); newIds.add(entry.id); save(); }
+  function renderTimeline() {
+    const list = state.timeline;
+    if (!list.length) { $("timeline").innerHTML = '<li class="empty">No updates yet. Press “Play this week” to replay what happened in the files.</li>'; return; }
+    $("timeline").innerHTML = list.map((e) => {
+      const srcs = (e.sources || []).filter(Boolean), open = openIds.has(e.id);
+      return `<li class="entry">
+        <div class="meta"><time datetime="${esc(e.t)}">${esc(when(e))}</time><span class="tag ${typeClass[e.type] || ""}">${esc(typeLabel(e.type))}</span>${newIds.has(e.id) ? '<span class="new">New</span>' : ""}</div>
+        <h3>${esc(e.headline)}</h3>
+        ${e.body ? `<p>${esc(e.body).replace(/\n/g, "<br>")}</p>` : ""}
+        ${srcs.length ? `<p class="xs">Source:${badge(srcs[0])}</p>` : e.type === "calc" || e.type === "correction" ? '<p class="xs muted">Calculated from the files and the assumptions.</p>' : ""}
+        <details data-details="${esc(e.id)}"${open ? " open" : ""}><summary>Details</summary><div class="det">${open ? detailsHtml(e) : ""}</div></details>
+      </li>`;
+    }).join("");
+    if (openIds.has("analysis") && $("chart")) renderChart();
+  }
+  $("timeline").addEventListener("toggle", (e) => {
+    const d = e.target.closest && e.target.closest("details[data-details]");
+    if (!d) return;
+    const id = d.dataset.details, entry = state.timeline.find((x) => x.id === id);
+    if (d.open && entry) { openIds.add(id); d.querySelector(".det").innerHTML = detailsHtml(entry); if (entry.kind === "analysis") renderChart(); }
+    else openIds.delete(id);
+  }, true);
+  function scenarioTable() {
+    return `<div class="tablewrap"><table><tr><th>Option</th><th class="n">Lowest balance</th><th>Date</th><th>First ${esc(cfg.buyer)} payment</th></tr>${results.map((x) =>
+      `<tr><td>${esc(x.name)}</td><td class="n${x.r.lowest.low < A.buffer ? " neg" : ""}">${money(x.r.lowest.low)}${lowCalc(x)}</td><td>${day(x.r.lowest.lowDate)}</td><td>${x.r.firstReceipt ? day(x.r.firstReceipt) + firstCalc(x) : "None"}</td></tr>`).join("")}</table></div>`;
+  }
+  function detailsHtml(e) {
+    const all = (e.sources || []).filter(Boolean);
+    const list = all.length ? `<p class="xs"><b>Sources</b></p><ul class="xs">${all.map((s) => `<li>${esc(s.note || base(s.file))}${badge(s)}</li>`).join("")}</ul>` : "";
+    const queue = `<button type="button" class="link" data-goto="fiona">Open ${esc(cfg.accountant)}'s queue</button>`;
+    if (e.kind === "analysis") return `<p class="xs muted">The chart and table use the latest figures.</p>
+      <div class="chartbox" id="chartBox"><canvas id="chart" role="img" aria-label="Daily bank balance for the three options. The summary below gives the same information in words."></canvas></div>
+      <div id="chartSummary" class="xs"></div>
+      <button type="button" class="btn quiet" id="tableToggle" aria-expanded="false" aria-controls="chartTable">Show as table</button>
+      <div id="chartTable" class="tablewrap hidden"></div>${scenarioTable()}<p class="xs">${greenBreakEven()}</p>${list}`;
+    if (e.kind === "balances") return `<table><tr><th>Month end</th><th class="n">Balance</th><th>Source</th></tr>${pack.monthEnds.map((m) => `<tr><td>${day(m.date)}</td><td class="n">${F.money(m.balance)}</td><td>${badge(m.source)}</td></tr>`).join("")}</table>`;
+    if (e.kind === "spotted") { const s = pack.spotted.find((x) => "spotted-" + x.id === e.id), st = s && state.spotted[s.id];
+      return `${list}<p class="xs">${esc(cfg.accountant)}'s decision: ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided yet"}</p>${queue}`; }
+    if (e.kind === "needs") return `<ol class="xs">${impacts().filter((x) => !isConfirmed(x.d)).map((x) => `<li>${esc(x.d.label)}: ${esc(fmtVal(x.d, A[x.d.key]))} <span class="tag assume">Assumption</span></li>`).join("") || "<li>All confirmed.</li>"}</ol>${queue}`;
+    if (e.detail) return `<p class="xs">${esc(e.detail)}</p>${list}`;
+    return list || '<p class="xs muted">No more details.</p>';
+  }
+
+  // "Play this week": real events from the files, in time order. Stable ids, so replaying never duplicates.
+  let replayTimer = null;
+  function replayEvents() {
+    if (!state.replayAt) { state.replayAt = new Date().toISOString(); save(); }
+    const d60 = results[1], d30 = results[2], g = gapOf(d60);
+    const open = defs().filter((d) => !isConfirmed(d)).length;
+    const top = impacts().filter((x) => !x.d.noImpact && !isConfirmed(x.d)).slice(0, 3).map((x) => x.d.name.replace(/^the /, ""));
+    return T.replayEvents(pack, {
+      owner: cfg.owner, buyer: cfg.buyer, accountant: cfg.accountant, now: state.replayAt,
+      analysis: { headline: verdictText(), sources: [pack.opening.source, pack.offer.termsDays.source],
+        body: `${g ? `${cfg.owner} would pay suppliers from ${day(g.from)}, but ${cfg.buyer}'s first payment only arrives on ${day(g.to)}. ` : ""}If ${cfg.buyer} paid in ${d30.termsDays} days, the lowest balance would be about ${T.about(d30.r.lowest.low)}.` },
+      needs: { count: open, body: `${top.length ? `The ones that matter most: ${top.join(", ")}. ` : ""}The answer stays a draft until ${cfg.accountant} confirms them.` },
+    });
+  }
+  function stopReplay() { clearTimeout(replayTimer); replayTimer = null; $("playBtn").disabled = false; $("skipBtn").classList.add("hidden"); }
+  $("playBtn").addEventListener("click", () => {
+    if (!pack) return;
+    stopReplay(); newIds.clear();
+    const ev = replayEvents();
+    let i = 0;
+    $("playBtn").disabled = true; $("skipBtn").classList.remove("hidden");
+    const step = () => {
+      const e = ev[i++];
+      post(e); renderTimeline(); speak(`${e.headline}. ${e.body || ""}`);
+      if (i < ev.length) replayTimer = setTimeout(step, 3000); else { stopReplay(); $("playBtn").focus(); }
+    };
+    step();
+  });
+  $("skipBtn").addEventListener("click", () => {
+    const ev = replayEvents();
+    ev.forEach(post); stopReplay(); renderTimeline(); $("playBtn").focus();
+  });
+
+  // ---------- Fiona's review queue ----------
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  function applyChange(d, v, by) {
+    const old = A[d.key], before = F.forecast(F.makeInputs(pack, A), SCEN()[1]).lowest;
+    A[d.key] = v; state.values[d.key] = v; delete state.confirmed[d.key];
+    const after = F.forecast(F.makeInputs(pack, A), SCEN()[1]).lowest, t = new Date().toISOString(), s = gap(after.low), name = d.name.replace(/^the /, "");
+    post({ id: "corr-" + t + "-" + d.key, t, type: "correction", kind: "correction", headline: `${cap(name)} changed to ${fmtVal(d, v)}`,
+      body: `Updated ${hm(t)}: ${name} changed from ${fmtVal(d, old)} to ${fmtVal(d, v)} by ${by}. ${s > 0 ? `Shortfall now about ${T.about(s)}.` : `No shortfall now: the lowest balance is about ${T.about(after.low)}.`}`,
+      detail: `On ${pack.offer.termsDays.value}-day terms. Before: lowest ${F.money(before.low)} on ${day(before.lowDate)}. After: lowest ${F.money(after.low)} on ${day(after.lowDate)}.`, sources: d.src ? [d.src] : [] });
+    log(`Changed "${d.label}" from ${fmtVal(d, old)} to ${fmtVal(d, v)}${by === cfg.accountant ? "" : ` (${by})`}`);
+  }
+  function postCheck() {
+    const ds = defs(), n = ds.filter(isConfirmed).length, t = new Date().toISOString();
+    post({ id: "fiona-check", t, type: "checked", kind: "check",
+      headline: n === ds.length ? `Checked by ${cfg.accountant} at ${hm(t)}` : `${cfg.accountant} has confirmed ${n} of ${ds.length} assumptions`,
+      body: n === ds.length ? `All ${ds.length} assumptions are confirmed. ${verdictText()}` : `The answer stays a draft until all ${ds.length} are confirmed.`, sources: [] });
+  }
+  const waiting = () => defs().filter((d) => !isConfirmed(d)).length + state.proposals.filter((p) => p.status !== "approved").length
+    + state.questions.filter((q) => q.status !== "answered").length + pack.spotted.filter((s) => !state.spotted[s.id]).length;
+  function renderQueue() {
+    renderProposals(); renderQuestions(); renderSpotted(); renderAssumptions();
+    const n = waiting();
+    $("queueSummary").textContent = n ? `${n} item${n > 1 ? "s" : ""} waiting for ${cfg.accountant}. Every decision is saved with its time in the decision log.` : `Nothing waiting for ${cfg.accountant}.`;
+    $("fionaCount").textContent = n; $("fionaCount").classList.toggle("hidden", !n);
+    $("t-fiona").setAttribute("aria-label", `${cfg.accountant}, ${n} item${n === 1 ? "" : "s"} waiting`);
+  }
+  const keepFocus = (sel) => { const el = sel && document.querySelector(sel); if (el) el.focus(); };
+
+  function renderAssumptions() {
+    const focused = document.activeElement && document.activeElement.id;
+    $("qAssumptions").innerHTML = impacts().map((x, i) => {
+      const d = x.d, c = state.confirmed[d.key], ok = isConfirmed(d), held = !ok && state.held[d.key];
+      const deltaTxt = d.impactAbs ? `${d.impactAbs} ${d.unit === "%" ? "points" : d.unit}` : "10%";
+      return `<div class="q${i === 0 ? " top" : ""}" role="group" aria-labelledby="l_${d.key}">
+        <p><b id="l_${d.key}">${esc(d.label)}</b> <span class="tag assume">Assumption</span> <span class="xs muted">${d.noImpact ? "Answer setting" : i === 0 ? "Biggest effect" : "#" + (i + 1)}</span></p>
+        <div class="row"><label for="a_${d.key}" class="sr">${esc(d.label)}</label>
+          <input type="number" id="a_${d.key}" data-key="${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(d.min) ? ` min="${d.min}"` : ""}${d.max != null ? ` max="${d.max}"` : ""} aria-describedby="r_${d.key}">
+          <span class="xs muted">${esc(d.unit)}</span></div>
+        <p class="xs muted" id="r_${d.key}">${esc(d.reason)}${d.src ? badge(d.src) : ""}</p>
+        <p class="xs">Question: ${esc(d.ask(A[d.key]))}</p>
+        ${d.noImpact ? "" : `<p class="xs muted">${deltaTxt} higher or lower moves the lowest ${pack.offer.termsDays.value}-day balance by about <b class="tnum">${money(x.impact)}</b>.</p>`}
+        <span class="err-msg" id="e_${d.key}" role="alert"></span>
+        <div class="actions">
+          <button type="button" class="btn" data-approve="${d.key}" aria-pressed="${ok}" aria-label="Approve: ${esc(d.label)}">${ok ? "Approved" : "Approve"}</button>
+          <button type="button" class="btn quiet" data-change="${d.key}" aria-label="Change: ${esc(d.label)}">Change</button>
+          <button type="button" class="btn quiet" data-hold="${d.key}" aria-pressed="${!!held}" aria-label="Hold: ${esc(d.label)}">Hold</button></div>
+        <p class="state${ok ? " ok" : ""}">${ok ? `Approved by ${esc(cfg.accountant)}, ${esc(time(c.t))}` : held ? `On hold since ${esc(time(state.held[d.key]))}` : c ? "Changed – approve to lock in" : "Not checked yet"}</p>
+        ${i === 0 ? `<p class="breakeven">${esc(breakEven(x))}</p>` : ""}</div>`;
+    }).join("");
+    if (focused && $(focused)) $(focused).focus();
+  }
+  $("qAssumptions").addEventListener("change", (e) => {
+    const el = e.target.closest("input[data-key]");
+    if (!el) return;
+    const d = defs().find((x) => x.key === el.dataset.key), v = parseFloat(el.value);
+    const ok = !isNaN(v) && v >= d.min && (d.max == null || v <= d.max);
+    el.setAttribute("aria-invalid", String(!ok));
+    $("e_" + d.key).textContent = ok ? "" : `Not used: enter a number${isFinite(d.min) ? " from " + d.min : ""}${d.max != null ? " to " + d.max : ""}.`;
+    if (!ok || v === A[d.key]) return;
+    applyChange(d, v, cfg.accountant); save(); recalc();
+  });
+  $("qAssumptions").addEventListener("click", (e) => {
+    const a = e.target.closest("[data-approve]"), ch = e.target.closest("[data-change]"), h = e.target.closest("[data-hold]");
+    if (a) {
+      const d = defs().find((x) => x.key === a.dataset.approve), el = $("a_" + d.key), v = parseFloat(el.value);
+      if (!isConfirmed(d) && (isNaN(v) || v !== A[d.key])) {
+        el.setAttribute("aria-invalid", "true");
+        $("e_" + d.key).textContent = "Enter a valid number (and press Enter) before approving.";
+        el.focus(); return;
+      }
+      if (isConfirmed(d)) { delete state.confirmed[d.key]; log(`Reopened "${d.label}"`); }
+      else { state.confirmed[d.key] = { t: new Date().toISOString(), value: A[d.key] }; delete state.held[d.key]; log(`Approved "${d.label}" = ${fmtVal(d, A[d.key])}`); }
+      postCheck(); save(); recalc(); keepFocus(`[data-approve="${d.key}"]`);
+    }
+    if (ch) { const d = defs().find((x) => x.key === ch.dataset.change), el = $("a_" + d.key); el.focus(); el.select(); }
+    if (h) {
+      const d = defs().find((x) => x.key === h.dataset.hold);
+      if (state.held[d.key]) { delete state.held[d.key]; log(`Took "${d.label}" off hold`); }
+      else {
+        const was = isConfirmed(d);
+        state.held[d.key] = new Date().toISOString(); delete state.confirmed[d.key];
+        log(`Put "${d.label}" on hold${was ? " (approval withdrawn)" : ""}`);
+        if (was) postCheck();
+      }
+      save(); recalc(); keepFocus(`[data-hold="${d.key}"]`);
+    }
+  });
+
+  function renderProposals() {
+    const ps = state.proposals.filter((p) => p.status !== "approved");
+    $("qProposals").innerHTML = ps.length ? ps.map((p) => {
+      const d = defs().find((x) => x.key === p.key);
+      return `<div class="q" role="group" aria-labelledby="pl_${p.id}">
+        <p id="pl_${p.id}">${esc(cfg.owner)} proposed <b>${esc(d.label)}</b>: ${esc(fmtVal(d, p.value))} (now ${esc(fmtVal(d, A[d.key]))}). <span class="tag assume">Proposed change</span></p>
+        <p class="xs muted">From the Ask tab, ${esc(time(p.t))}: “${esc(p.said)}”</p>
+        <div class="row"><label for="pv_${p.id}" class="xs">Value to use (${esc(d.unit)})</label><input type="number" id="pv_${p.id}" step="${d.step}" value="${p.value}"></div>
+        <span class="err-msg" id="pe_${p.id}" role="alert"></span>
+        <div class="actions"><button type="button" class="btn" data-pact="approve" data-pid="${p.id}">Approve</button>
+          <button type="button" class="btn quiet" data-pact="change" data-pid="${p.id}">Change</button>
+          <button type="button" class="btn quiet" data-pact="hold" data-pid="${p.id}" aria-pressed="${p.status === "held"}">Hold</button></div>
+        <p class="state">${p.status === "held" ? "On hold" : "Waiting for a decision"}</p></div>`;
+    }).join("") : '<p class="xs muted">None.</p>';
+  }
+  $("qProposals").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pact]");
+    if (!b) return;
+    const p = state.proposals.find((x) => x.id === b.dataset.pid), d = defs().find((x) => x.key === p.key), el = $("pv_" + p.id);
+    if (b.dataset.pact === "change") { el.focus(); el.select(); return; }
+    if (b.dataset.pact === "hold") { p.status = p.status === "held" ? "open" : "held"; log(`${p.status === "held" ? "Put on hold" : "Took off hold"}: ${cfg.owner}'s proposed ${d.name}`); save(); renderQueue(); keepFocus(`[data-pid="${p.id}"][data-pact="hold"]`); return; }
+    const v = parseFloat(el.value);
+    if (isNaN(v) || v < d.min || (d.max != null && v > d.max)) { el.setAttribute("aria-invalid", "true"); $("pe_" + p.id).textContent = "Enter a valid number first."; el.focus(); return; }
+    if (v !== A[d.key]) applyChange(d, v, `${cfg.accountant} (proposed by ${cfg.owner})`);
+    state.confirmed[d.key] = { t: new Date().toISOString(), value: v }; p.status = "approved"; p.decided = new Date().toISOString();
+    log(`Approved ${cfg.owner}'s proposed ${d.name}: ${fmtVal(d, v)}`);
+    postCheck(); save(); recalc();
+  });
+
+  function renderQuestions() {
+    const qs = state.questions.filter((q) => q.status !== "answered");
+    $("qQuestions").innerHTML = qs.length ? qs.map((q) => `<div class="q" role="group" aria-labelledby="ql_${q.id}">
+        <p id="ql_${q.id}">“${esc(q.q)}”</p><p class="xs muted">${esc(cfg.owner)} asked in the Ask tab, ${esc(time(q.t))}</p>
+        <label for="qa_${q.id}" class="xs">Your reply to ${esc(cfg.owner)}</label><textarea id="qa_${q.id}" style="min-height:5rem"></textarea>
+        <span class="err-msg" id="qe_${q.id}" role="alert"></span>
+        <div class="actions"><button type="button" class="btn" data-qact="reply" data-qid="${q.id}">Reply</button>
+          <button type="button" class="btn quiet" data-qact="hold" data-qid="${q.id}" aria-pressed="${q.status === "held"}">Hold</button></div>
+        <p class="state">${q.status === "held" ? "On hold" : "Waiting for a reply"}</p></div>`).join("") : '<p class="xs muted">None.</p>';
+  }
+  $("qQuestions").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-qact]");
+    if (!b) return;
+    const q = state.questions.find((x) => x.id === b.dataset.qid);
+    if (b.dataset.qact === "hold") { q.status = q.status === "held" ? "open" : "held"; log(`${q.status === "held" ? "Put on hold" : "Took off hold"}: question “${q.q}”`); save(); renderQueue(); keepFocus(`[data-qid="${q.id}"][data-qact="hold"]`); return; }
+    const text = $("qa_" + q.id).value.trim();
+    if (!text) { $("qe_" + q.id).textContent = "Write a reply first."; $("qa_" + q.id).focus(); return; }
+    const t = new Date().toISOString();
+    q.status = "answered"; q.answer = text; q.answered = t;
+    post({ id: "reply-" + q.id, t, type: "answer", kind: "answer", headline: `${cfg.accountant} answered: “${q.q}”`, body: text, sources: [] });
+    log(`Answered ${cfg.owner}'s question “${q.q}”`); save(); renderQueue(); renderTimeline();
+  });
+
+  const whenHdr = (h) => { const d = h && new Date(h.value); return d && !isNaN(d) ? time(d.toISOString()) : h ? h.value : ""; };
+  function renderSpotted() {
+    if (!pack.spotted.length) { $("qSpotted").innerHTML = `<p class="xs muted">Nothing spotted. ${pack.files.emails.length} emails checked for bank-detail change requests from look-alike addresses.</p>`; return; }
+    $("qSpotted").innerHTML = pack.spotted.map((s, i) => {
+      const st = state.spotted[s.id], r = s.request, g = s.genuine;
+      const rw = r.name.split(/\s+/), gw = g.name.split(/\s+/);
+      let n = 0; while (n < rw.length && n < gw.length && rw[n].toLowerCase() === gw[n].toLowerCase()) n++;
+      const supplier = n ? gw.slice(0, n).join(" ") : g.name;
+      return `<div class="q warnrow" role="group" aria-labelledby="sp${i}">
+        <p id="sp${i}"><b>Possible fake request to change bank details</b> <span class="tag t-correction">Warning</span></p>
+        <p>An email asks ${esc(cfg.owner)} to pay <b>${esc(supplier)}</b> into a new bank account, but it came from a web address ${s.distance} character${s.distance > 1 ? "s" : ""} different from the one they normally use.</p>
+        <dl class="kv">
+          <dt>Usual address</dt><dd><span class="domain">${esc(s.usualDomain)}</span>${badge(g.from.source)}</dd>
+          <dt>This email</dt><dd><span class="domain">${markDiff(s.lookalikeDomain, s.usualDomain)}</span>${badge(r.from.source)}</dd>
+          <dt>The request</dt><dd>${esc(whenHdr(r.date))}: “${esc(r.ask.note)}”${badge(r.ask)}</dd>
+          <dt>New details</dt><dd>${r.details.map((x) => `“${esc(x.note)}”${badge(x)}`).join("<br>")}</dd>
+          <dt>Earlier genuine email</dt><dd>${esc(whenHdr(g.date))}, “${esc(g.subject ? g.subject.value : "")}”${badge(g.from.source)}${s.usualDetails ? `<br>Usual details: “${esc(s.usualDetails.note)}”${badge(s.usualDetails)}` : ""}</dd>
+          ${s.phone ? `<dt>Phone</dt><dd><b class="tnum">${esc(s.phone.value)}</b>${badge(s.phone.source)}</dd>` : ""}
+        </dl>
+        <p class="hold">Hold – call the supplier on the number from the earlier genuine email${s.phone ? ` (${esc(s.phone.value)})` : ""} before changing any payment details.</p>
+        <div class="actions">
+          <button type="button" class="btn quiet" data-spot="${i}" data-status="Held" aria-pressed="${!!st && st.status === "Held"}">Hold</button>
+          <button type="button" class="btn quiet" data-spot="${i}" data-status="Verified safe" aria-pressed="${!!st && st.status === "Verified safe"}">Verified safe</button></div>
+        <p class="state">Status: ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided"}</p></div>`;
+    }).join("");
+  }
+  $("qSpotted").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-spot]");
+    if (!b) return;
+    const s = pack.spotted[+b.dataset.spot], t = new Date().toISOString(), held = b.dataset.status === "Held";
+    state.spotted[s.id] = { status: b.dataset.status, t };
+    log(`Marked the bank-details request from ${s.lookalikeDomain} as "${b.dataset.status}"`);
+    post({ id: "spot-decision-" + s.id, t, type: "checked", kind: "check",
+      headline: held ? `${cfg.accountant} is holding the bank-details change` : `${cfg.accountant} verified the bank-details change`,
+      body: held ? `No payment details change until the supplier has been called on the number from their earlier genuine email.` : `${cfg.accountant} marked the request from ${s.lookalikeDomain} as verified safe.`, sources: [s.request.from.source] });
+    renderQueue(); renderTimeline(); keepFocus(`[data-spot="${b.dataset.spot}"][data-status="${b.dataset.status}"]`);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    if (!window.confirm("Clear every confirmation, change, question, update and decision saved in this browser?")) return;
+    state = { values: {}, confirmed: {}, log: [], spotted: {}, timeline: [], proposals: [], questions: [], held: {}, legacyImported: true }; save();
+    if (cfg.legacyCheckKey) try { localStorage.removeItem(cfg.legacyCheckKey); } catch (e) { /* storage may be off */ }
+    for (const d of defs()) A[d.key] = d.def;
+    newIds.clear(); renderLog(); recalc();
+  });
+
+  // ---------- Ask tab: answers only from deterministic functions ----------
+  const statusPlain = () => (allConfirmed() ? `${cfg.accountant} has checked the assumptions.` : `Draft: ${cfg.accountant} has not checked all the assumptions yet.`);
+  const kgDefault = () => (typeof state.values.firstMonthKg === "number" ? state.values.firstMonthKg : Math.round((pack.offer.kgPerMonth.value * cfg.smallerFirstMonthShare) / 10) * 10);
+  const pick = (...xs) => xs.find((x) => x !== undefined && x !== null && x !== "");
+  function run_scenario(a, b, c) {
+    const p = typeof a === "object" && a ? a : { termsDays: a, firstMonthKg: b, costPerKg: c };
+    if (!pack) return { text: "The files are still being read.", sources: [] };
+    const terms = Number(pick(p.termsDays, p.terms_days, pack.offer.termsDays.value));
+    let kg = pick(p.firstMonthKg, p.first_month_kg);
+    const cost = pick(p.costPerKg, p.cost_per_kg);
+    if (p.smaller && kg === undefined) kg = kgDefault();
+    if (!(terms >= 0 && terms <= 365)) return { text: "Payment terms need to be between 0 and 365 days.", sources: [] };
+    if (kg !== undefined && !(+kg > 0 && +kg <= pack.offer.kgPerMonth.value)) return { text: `The first month needs to be more than 0 and at most ${pack.offer.kgPerMonth.value.toLocaleString("en-GB")} kg.`, sources: [] };
+    if (cost !== undefined && !(+cost >= 0 && +cost < 100)) return { text: "The coffee cost needs to be between £0 and £100 per kg.", sources: [] };
+    const over = cost !== undefined ? { greenPricePerKg: +cost } : {};
+    const s = { key: "ask", name: "", deal: true, termsDays: terms };
+    let low, lowDate, first;
+    if (kg !== undefined) { const r = smallerFirstMonth(+kg, s, over); low = r.low.bal; lowDate = r.low.date; first = r.first; }
+    else {
+      const vin = F.makeInputs(pack, { ...A, ...over });
+      const extra = terms - Math.max(pack.offer.termsDays.value, cfg.alternativeTermsDays);
+      if (extra > 0) vin.horizonEnd = F.addDays(vin.horizonEnd, Math.ceil(extra / 7) * 7);
+      const r = F.forecast(vin, s); low = r.lowest.low; lowDate = r.lowest.lowDate; first = r.firstReceipt;
+    }
+    const short = gap(low);
+    const what = [`If ${cfg.buyer} pays in ${terms} days`, kg !== undefined ? `with a first month of ${(+kg).toLocaleString("en-GB")} kg` : "", cost !== undefined ? `with green coffee at ${F.money(+cost)} per kg` : ""].filter(Boolean).join(", ");
+    return {
+      text: `${what}: the lowest balance is about ${T.about(low)} on ${day(lowDate)}. ${short > 0 ? `That is about ${T.about(short)} short.` : `It stays above ${money(A.buffer)}.`} First ${cfg.buyer} payment: ${first ? day(first) : "not within the forecast"}. Exact lowest balance: ${F.money(low)}. ${statusPlain()}`,
+      sources: [pack.opening.source, terms === pack.offer.termsDays.value ? pack.offer.termsDays.source : null].filter(Boolean),
+      data: { terms_days: terms, first_month_kg: kg !== undefined ? +kg : null, green_cost_per_kg: cost !== undefined ? +cost : A.greenPricePerKg, lowest_balance: Math.round(low * 100) / 100, lowest_date: lowDate, first_payment: first || null, shortfall: Math.round(short * 100) / 100, checked_by_accountant: allConfirmed() },
+    };
+  }
+  function FIGS() {
+    const p = pack, o = p.offer, pr = p.profile, g = p.green.rows[0], ord = (n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+    return {
+      opening_balance: { v: p.opening.value, re: /opening|starting balance|bank balance|in the bank|balance now/, source: p.opening.source,
+        text: () => `${F.money(p.opening.value)} is the bank balance after the last transaction in the bank statements, on ${day(p.opening.date)}. The forecast starts from this figure.` },
+      rent: { v: pr.rent.value, re: /\brent\b/, source: pr.rent.source, text: () => `Rent is ${F.money(pr.rent.value)} a month, due on the ${ord(pr.rent.day)}, from the business profile. The bank statements show it paid ${p.rentRows.length} times.` },
+      loan: { v: pr.loan.value, re: /\bloan\b/, source: pr.loan.source, text: () => `The loan repayment is ${F.money(pr.loan.value)} a month, due on the ${ord(pr.loan.day)}, from the business profile. The bank statements show it paid ${p.loanRows.length} times.` },
+      supplier_terms: { v: pr.supplierTermsDays.value, re: /supplier/, source: pr.supplierTermsDays.source, text: () => `Suppliers are paid ${pr.supplierTermsDays.value} days after buying, from the business profile.` },
+      offer_volume: { v: o.kgPerMonth.value, re: /kg a month|volume|how much coffee/, source: o.kgPerMonth.source, text: () => `${cfg.buyer} asks for about ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month, from their email.` },
+      offer_terms: { v: o.termsDays.value, re: /payment terms|their terms/, source: o.termsDays.source, text: () => `${cfg.buyer} would pay ${o.termsDays.value} days from invoice, from their email.` },
+      first_delivery: { v: null, re: /first delivery|start date|when do deliveries/, source: o.startDate.source, text: () => `Weekly deliveries would start on ${longDay(o.startDate.value)}, from ${cfg.buyer}'s email.` },
+      price_per_kg: { v: p.archRivalPrice && p.archRivalPrice.value, re: /price per kg|selling price|what (do|would) i charge/, source: p.archRivalPrice && p.archRivalPrice.source,
+        text: () => `${F.money(p.archRivalPrice.value)} per kg is what cafés pay now for ${cfg.product}, from invoice ${base(p.archRivalPrice.source.file)}. The forecast uses ${F.money(A.pricePerKg)} per kg for ${cfg.buyer} (an assumption ${cfg.accountant} confirms).` },
+      green_cost: { v: g.price, re: /green|beans|coffee cost|cost per kg/, source: g.source, text: () => `${F.money(g.price)} per kg is the cheapest green coffee on the supplier price list (${g.code}). The forecast uses ${F.money(A.greenPricePerKg)} per kg (an assumption ${cfg.accountant} confirms).` },
+      weekly_in: { v: p.baseline.weeklyIn.value, re: /money in|sales|takings/, source: p.baseline.weeklyIn.source, text: () => `${F.money(p.baseline.weeklyIn.value)} a week is the average of all money in across the bank statements. The forecast uses ${F.money(A.baselineWeeklyIn)} a week (an assumption).` },
+      weekly_out: { v: p.baseline.weeklyOut.value, re: /usual costs|money out|weekly costs/, source: p.baseline.weeklyOut.source, text: () => `${F.money(p.baseline.weeklyOut.value)} a week is the average of all money out across the bank statements, except rent and loan. The forecast uses ${F.money(A.baselineWeeklyOut)} a week (an assumption).` },
+      lowest_balance: { v: results[1].r.lowest.low, re: /lowest|shortfall|\bshort\b/, calc: true,
+        text: () => `On ${pack.offer.termsDays.value}-day terms the lowest balance is ${F.money(results[1].r.lowest.low)} on ${longDay(results[1].r.lowest.lowDate)}. It is worked out day by day from the opening balance, regular costs, supplier bills and ${cfg.buyer}'s payments.` },
+    };
+  }
+  function matchFigure(s) {
+    const figs = FIGS(), nums = (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((n) => +n.replace(/,/g, ""));
+    for (const [id, f] of Object.entries(figs)) if (f.v != null && nums.some((n) => Math.abs(n - Math.abs(f.v)) <= Math.max(0.5, Math.abs(f.v) * 0.005))) return id;
+    for (const [id, f] of Object.entries(figs)) if (f.re.test(s)) return id;
+    return null;
+  }
+  function explain_figure(id) {
+    if (!pack) return { text: "The files are still being read.", sources: [] };
+    const figs = FIGS(), f = figs[id];
+    if (!f) return { text: `I can explain these figures: ${Object.keys(figs).join(", ")}.`, sources: [] };
+    return { text: f.text(), sources: f.source ? [f.source] : [], calc: f.calc ? lowCalc(results[1]) : "", data: { id, value: f.v } };
+  }
+  function latest_update() {
+    if (!pack) return { text: "The files are still being read.", sources: [] };
+    const e = state.timeline[0];
+    return { text: `${verdictText()} ${statusPlain()}${e ? ` Latest update (${when(e)}): ${e.headline}.` : ""}`, sources: e && e.sources && e.sources[0] ? [e.sources[0]] : [] };
+  }
+  function ask_fiona(question) {
+    const q = String(question || "").trim().slice(0, 500);
+    if (!q) return { text: "What would you like to ask?", sources: [] };
+    if (!pack) return { text: "The files are still being read.", sources: [] };
+    const t = new Date().toISOString();
+    state.questions.push({ id: "q" + Date.parse(t) + "_" + state.questions.length, q, t, status: "open" });
+    log(`${cfg.owner} asked ${cfg.accountant}: “${q}”`); save(); renderQueue();
+    return { text: `That's one for ${cfg.accountant} – I've added it to her list.`, sources: [] };
+  }
+  function whatToAsk() {
+    const r60 = run_scenario({}).data, r30 = run_scenario({ termsDays: cfg.alternativeTermsDays }).data, sm = run_scenario({ smaller: true }).data;
+    const tail = (r) => (r.shortfall > 0 ? `about ${T.about(r.shortfall)} short` : "no shortfall");
+    return { text: `As offered (${r60.terms_days} days) the forecast is ${tail(r60)}. Two things you could ask ${cfg.buyer} for, each worked out by the forecast: 1) payment in ${r30.terms_days} days: lowest balance about ${T.about(r30.lowest_balance)}, ${tail(r30)}. 2) a smaller first month of ${sm.first_month_kg.toLocaleString("en-GB")} kg: lowest balance about ${T.about(sm.lowest_balance)}, ${tail(sm)}. ${statusPlain()} ${cfg.accountant} should confirm before you reply.`,
+      sources: [pack.offer.termsDays.source, pack.offer.kgPerMonth.source] };
+  }
+  const pending = {};
+  function proposeFromText(q, s, v) {
+    const key = /green|beans|cost|buy/.test(s) ? "greenPricePerKg" : /charge|sell|price|quote|offer/.test(s) ? "pricePerKg" : /coffee/.test(s) ? "greenPricePerKg" : null;
+    if (!key) return ask_fiona(q);
+    const d = defs().find((x) => x.key === key), id = "pend" + Object.keys(pending).length + "_" + Date.now();
+    pending[id] = { key, value: v, said: q };
+    return { text: `You said ${F.money(v)} per kg for ${d.name.replace(/^the /, "")} (the forecast uses ${fmtVal(d, A[key])}). Propose this change to ${cfg.accountant}?`, sources: d.src ? [d.src] : [],
+      actions: `<div class="actions"><button type="button" class="btn" data-propose="${id}">Propose change</button><button type="button" class="btn quiet" data-cancel="${id}">Cancel</button></div>` };
+  }
+  const ADVICE = /\b(tax|taxes|corporation|vat return|vat registration|legal|lawyer|solicitor|sue|company|limited|ltd|incorporat\w*|director|dividend|pension|mortgage|invest\w*|insurance|employ\w*|hmrc)\b/;
+  function route(q) {
+    const { run_scenario, explain_figure, latest_update, ask_fiona } = window.cashflowTools;
+    const s = q.toLowerCase();
+    if (ADVICE.test(s)) return ask_fiona(q);
+    const amt = s.match(/£\s*(\d+(?:\.\d+)?)\s*(?:a|an|per|\/|for a|for each)?\s*(?:kilo|kilogram|kg)\b/);
+    if (amt) return proposeFromText(q, s, +amt[1]);
+    if (/where does|come from|explain|how did you get|why is/.test(s)) { const id = matchFigure(s); if (id) return explain_figure(id); }
+    if (/\bask\b.*\bfor\b|negotiat/.test(s)) return whatToAsk();
+    if (/smaller|first month|less coffee|start small/.test(s)) {
+      const kg = s.match(/(\d[\d,]*)\s*(?:kg|kilos?)/), days = s.match(/(\d{1,3})\s*days?/);
+      return run_scenario({ ...(kg ? { firstMonthKg: +kg[1].replace(/,/g, "") } : { smaller: true }), ...(days ? { termsDays: +days[1] } : {}) });
+    }
+    const d = s.match(/(\d{1,3})\s*days?/);
+    if (d && /pay|terms|if/.test(s)) return run_scenario({ termsDays: +d[1] });
+    if (/latest|news|update|where (do )?things stand|status|what's new|what happened/.test(s)) return latest_update();
+    const id = matchFigure(s);
+    if (id && /what|where|how|which|explain/.test(s)) return explain_figure(id);
+    return ask_fiona(q);
+  }
+  function say(who, html) { const li = document.createElement("li"); li.className = who; li.innerHTML = html; $("chat").appendChild(li); }
+  const answerHtml = (r) => {
+    const srcs = (r.sources || []).filter(Boolean);
+    return `<p>${esc(r.text)}</p>${srcs.length ? `<p class="xs">Source:${srcs.map(badge).join("")}</p>` : ""}${r.calc ? `<p class="xs"><span class="tag t-calc">Calculated</span>${r.calc}</p>` : ""}${r.actions || ""}`;
+  };
+  function ask(q) {
+    say("me", `<p>${esc(q)}</p>`);
+    say("bot", pack ? answerHtml(route(q)) : "<p>Still reading the files. Try again in a moment.</p>");
+    $("chat").lastElementChild.scrollIntoView({ block: "nearest" });
+  }
+  function renderChips() {
+    const chips = [`What if they pay in ${cfg.alternativeTermsDays} days?`, "What if the first month is smaller?", `Where does ${money(pack.opening.value)} come from?`, `What should I ask ${cfg.buyer} for?`];
+    $("chips").innerHTML = chips.map((c) => `<button type="button" class="chip">${esc(c)}</button>`).join("");
+  }
+  $("chips").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (b) ask(b.textContent); });
+  $("askForm").addEventListener("submit", (e) => { e.preventDefault(); const q = $("askInput").value.trim(); if (!q) return; $("askInput").value = ""; ask(q); });
+  $("chat").addEventListener("click", (e) => {
+    const p = e.target.closest("[data-propose]"), c = e.target.closest("[data-cancel]");
+    const id = (p || c) && (p ? p.dataset.propose : c.dataset.cancel);
+    if (!id || !pending[id]) return;
+    const x = pending[id]; delete pending[id];
+    e.target.closest(".actions").remove();
+    if (c) { say("bot", "<p>OK, nothing has changed.</p>"); return; }
+    const d = defs().find((y) => y.key === x.key), t = new Date().toISOString();
+    state.proposals.push({ id: "p" + Date.parse(t) + "_" + state.proposals.length, key: x.key, value: x.value, said: x.said, t, status: "open" });
+    log(`${cfg.owner} proposed ${d.name} = ${fmtVal(d, x.value)}`); save(); renderQueue();
+    say("bot", `<p>Added to ${esc(cfg.accountant)}'s list as a proposed change. The forecast does not change until she approves it.</p>`);
+  });
+
+  // Same functions for an ElevenLabs voice agent (client tools).
+  // The Ask tab and the voice agent call these same functions.
+  window.cashflowTools = { run_scenario, explain_figure, latest_update, ask_fiona,
+    run_forecast: runForecastTool, get_situation: getSituation, what_would_change_the_answer: whatWouldChange };
+  const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
+  $("agentId").addEventListener("input", showVoice);
+  showVoice(); applyPrefs();
+  if (!prefs.onboarded) openGuide();
+  loadDemo();
+
 })();

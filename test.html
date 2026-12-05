@@ -20,10 +20,15 @@ and leaves every supplier payment (and rent, loan, usual costs) on exactly the s
 <p>Pick <code>keane-keith-pack-full.zip</code> to run the same checks on the real files. Nothing is uploaded.</p>
 <input type="file" id="zip" accept=".zip">
 <ul id="real"></ul>
+<h2>3. With the demo files in data/ (runs automatically when the page is served)</h2>
+<ul id="demo"></ul>
+<h2>4. Updates timeline: replaying twice gives the same entries</h2>
+<ul id="replay"></ul>
 <h2 id="overall"></h2>
 
 <script src="js/config.js"></script>
 <script src="js/forecast.js"></script>
+<script src="js/timeline.js"></script>
 <script>
 const F = window.Forecast;
 const key = (e) => `${e.date}|${e.kind}|${e.amount.toFixed(6)}`;
@@ -71,15 +76,55 @@ const sample = {
 };
 show("sample", runChecks(sample));
 
+// Timeline replay: same events twice must give the same list (stable ids, no duplicates), and keep other entries.
+const T = window.Timeline;
+function replayChecks(pack) {
+  const facts = { owner: "Maya", buyer: "Steamline", accountant: "Fiona", now: "2026-12-05T14:00:00.000Z",
+    analysis: { headline: "Test analysis", body: "Test", sources: [] }, needs: { count: 4, body: "Test" } };
+  const ev = T.replayEvents(pack, facts);
+  const once = T.replay([], ev);
+  const twice = T.replay(once, T.replayEvents(pack, facts));
+  const correction = { id: "corr-1", t: "2026-12-05T14:05:00.000Z", type: "Correction", headline: "Test correction", body: "", sources: [] };
+  const withCorr = T.replay(T.upsert(once, correction), T.replayEvents(pack, facts));
+  const ids = once.map((e) => e.id);
+  return [
+    { name: `Replay adds ${once.length} entries with different ids`, ok: once.length === ev.length && new Set(ids).size === ids.length && once.length >= 4 },
+    { name: "Replaying a second time gives exactly the same entries", ok: JSON.stringify(once) === JSON.stringify(twice) },
+    { name: "Replaying keeps other entries (a correction) and adds no duplicates", ok: withCorr.length === once.length + 1 && withCorr.some((e) => e.id === "corr-1") },
+    { name: "Entries are newest first", ok: once.every((e, i) => i === 0 || once[i - 1].t >= e.t) },
+  ];
+}
+const samplePack = {
+  monthEnds: [{ date: "2026-09-30", balance: 30000, source: { file: "a.csv", line: "9" } }, { date: "2026-11-30", balance: 20000, source: { file: "b.csv", line: "9" } }],
+  spotted: [{ id: "x", lookalikeDomain: "examp1e.test", usualDomain: "example.test", request: { iso: "2026-11-20T10:18:00.000Z", from: { source: { file: "c.eml", line: "1" } }, details: [] } }],
+  offer: { kgPerMonth: { value: 1000, source: {} }, startDate: { value: "2027-01-11", source: {} }, termsDays: { value: 60, source: {} }, sentOn: { value: "2026-12-01" }, comment: { value: "?!", source: {} } },
+  offerMeta: { iso: "2026-12-01T18:30:00.000Z" }, files: { offer: "d.eml" },
+};
+let replayResults = replayChecks(samplePack);
+show("replay", replayResults);
+
+(async () => {
+  try {
+    const pack = await F.loadPack(await F.urlSource("data/"));
+    show("demo", runChecks(F.makeInputs(pack, realAssumptions(pack))));
+    replayResults = replayResults.concat(replayChecks(pack).map((r) => ({ name: r.name + " (demo files)", ok: r.ok })));
+    show("replay", replayResults);
+  } catch (e) {
+    document.getElementById("demo").innerHTML = "<li>Skipped: the demo files can only be fetched when the page is served (for example on GitHub Pages), not opened by double-click.</li>";
+  }
+})();
+function realAssumptions(pack) {
+  return { pricePerKg: pack.archRivalPrice.value, greenPricePerKg: pack.green.rows[0].price, roastLossPct: 15, otherCostPerKg: 1.5,
+    kgPerCarton: 12, buyDaysBefore: 7, invoiceDelayDays: 0, baselineWeeklyIn: pack.baseline.weeklyIn.value, baselineWeeklyOut: pack.baseline.weeklyOut.value, buffer: 0 };
+}
+
 document.getElementById("zip").addEventListener("change", async (ev) => {
   const f = ev.target.files[0];
   if (!f) return;
   document.getElementById("real").innerHTML = "<li>Reading…</li>";
   try {
     const pack = await F.loadPack(await f.arrayBuffer());
-    const a = { pricePerKg: pack.archRivalPrice.value, greenPricePerKg: pack.green.rows[0].price, roastLossPct: 15, otherCostPerKg: 1.5,
-      kgPerCarton: 12, buyDaysBefore: 7, invoiceDelayDays: 0, baselineWeeklyIn: pack.baseline.weeklyIn.value, baselineWeeklyOut: pack.baseline.weeklyOut.value, buffer: 0 };
-    show("real", runChecks(F.makeInputs(pack, a)));
+    show("real", runChecks(F.makeInputs(pack, realAssumptions(pack))));
   } catch (e) {
     document.getElementById("real").innerHTML = `<li class="fail"></li>`;
     document.querySelector("#real li").textContent = "Could not read the zip: " + e.message;
