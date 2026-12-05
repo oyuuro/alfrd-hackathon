@@ -316,12 +316,29 @@
     return cfg;
   };
 
-  F.loadPack = async function (buf, client) {
+  // A file source is { names: [...], has(name), bytes(name) -> Uint8Array }: either the pack zip, or files served next to the page.
+  F.zipSource = function (buf) {
+    const z = F.readZip(buf);
+    return { names: Object.keys(z), has: (n) => !!z[n], bytes: (n) => F.zipBytes(buf, z[n]) };
+  };
+  F.urlSource = async function (base) {
+    const list = await (await fetch(base + "manifest.json", { cache: "no-cache" })).json();
+    const files = {};
+    await Promise.all(list.map(async (n) => {
+      const r = await fetch(base + n.split("/").map(encodeURIComponent).join("/"));
+      if (!r.ok) throw new Error("Could not load " + n);
+      files[n] = new Uint8Array(await r.arrayBuffer());
+    }));
+    return { names: Object.keys(files), has: (n) => n in files, bytes: async (n) => files[n] };
+  };
+
+  F.loadPack = async function (input, client) {
     const cfg = F.config(client);
     const P = cfg.paths;
-    const z = F.readZip(buf);
-    const names = Object.keys(z);
-    const text = async (n, enc = "utf-8") => new TextDecoder(enc).decode(await F.zipBytes(buf, z[n]));
+    const fsrc = input instanceof ArrayBuffer ? F.zipSource(input) : input;
+    const names = fsrc.names;
+    const z = Object.fromEntries(names.map((n) => [n, true]));
+    const text = async (n, enc = "utf-8") => new TextDecoder(enc).decode(await fsrc.bytes(n));
     const pick = (re) => names.filter((n) => re.test(n)).sort();
     const need = (re, what) => { const p = pick(re); if (!p.length) throw new Error(`Could not find ${what} in the zip`); return p; };
 
@@ -344,11 +361,11 @@
     const greenFile = priceFiles.find((n) => cfg.green.file.test(n));
     const packFile = priceFiles.find((n) => cfg.packaging.file.test(n));
     if (!greenFile || !packFile) throw new Error("Could not find both price lists (green coffee and packaging) in the zip");
-    const green = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[greenFile])), greenFile, cfg.green.code);
-    const packaging = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[packFile])), packFile, cfg.packaging.code);
+    const green = F.parsePriceList(await F.pdfTextItems(await fsrc.bytes(greenFile)), greenFile, cfg.green.code);
+    const packaging = F.parsePriceList(await F.pdfTextItems(await fsrc.bytes(packFile)), packFile, cfg.packaging.code);
 
     const invoices = [];
-    for (const f of pick(P.salesInvoices)) invoices.push({ file: f, items: await F.pdfTextItems(await F.zipBytes(buf, z[f])) });
+    for (const f of pick(P.salesInvoices)) invoices.push({ file: f, items: await F.pdfTextItems(await fsrc.bytes(f)) });
     const archRivalPrice = F.findInvoicePrice(invoices, cfg.productInvoiceLine);
 
     const emails = [];

@@ -9,7 +9,7 @@
   const longDay = (s) => F.toDate(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-  let pack, cfg, zipBuf, zipEntries, state, A = {}, results, inp, chart;
+  let pack, cfg, source, state, A = {}, results, inp, chart;
   const fileCache = {};
 
   // ---------- Source links and the side panel ----------
@@ -69,17 +69,17 @@
   });
 
   async function fileView(s) {
-    const entry = zipEntries[s.file];
+    const entry = source && source.has(s.file);
     const note = s.note ? `<p class="xs"><b>What was taken:</b> <span class="quote">${esc(s.note)}</span></p>` : "";
     if (!entry) return `${note}<p class="xs muted">This figure combines several files (${esc(s.file)}).</p>`;
     const m = String(s.line || "").match(/(\d+)(?:\s*[–-]\s*(\d+))?/);
     const [a, b] = m ? [+m[1], +(m[2] || m[1])] : [0, 0];
     let rows, label;
     if (/\.pdf$/i.test(s.file)) {
-      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await F.zipBytes(zipBuf, entry)));
+      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await source.bytes(s.file)));
       label = "Text pieces read from the PDF (numbered in reading order):";
     } else {
-      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await F.zipBytes(zipBuf, entry)).split(/\r?\n/);
+      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await source.bytes(s.file)).split(/\r?\n/);
       rows = fileCache[s.file];
       label = "Exactly as written in the file (highlighted line" + (b > a ? "s" : "") + " used):";
     }
@@ -213,14 +213,26 @@
   showVoice();
 
   // ---------- Load ----------
+  const PACK_URL = "https://github.com/1337Xcode/alfrd-keane-keith-pack/releases/download/v1.0/keane-keith-pack-full.zip";
+  // On open: try the original pack zip; browsers usually block that (CORS), so fall back to the unchanged Larkhall files in data/.
+  async function autoLoad() {
+    $("loadError").textContent = ""; $("loadStatus").textContent = "Loading Larkhall's files…";
+    let src = null, how = "";
+    try { const r = await fetch(PACK_URL); if (!r.ok) throw new Error(r.status); src = F.zipSource(await r.arrayBuffer()); how = "the pack zip"; }
+    catch (e) { try { src = await F.urlSource("data/"); how = "data/ (unchanged copies of the pack files)"; } catch (e2) { src = null; } }
+    if (!src) { $("loadStatus").textContent = "Couldn't load the files automatically. Choose the pack zip below."; return; }
+    await loadFrom(src, how);
+  }
   $("zip").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    await loadFrom(F.zipSource(await f.arrayBuffer()), f.name);
+  });
+  async function loadFrom(src, how) {
     $("loadError").textContent = ""; $("loadStatus").textContent = "Reading the files…";
     try {
-      zipBuf = await f.arrayBuffer();
-      zipEntries = F.readZip(zipBuf);
-      pack = await F.loadPack(zipBuf, window.DEFAULT_CLIENT);
+      source = src;
+      pack = await F.loadPack(src, window.DEFAULT_CLIENT);
       cfg = pack.config;
       loadState();
       for (const d of defs()) A[d.key] = typeof state.values[d.key] === "number" ? state.values[d.key] : d.def;
@@ -228,12 +240,13 @@
       recalc();
       $("flow").classList.remove("hidden"); document.body.classList.add("loaded"); observeSteps();
       $("loadStatus").textContent = `Read ${pack.bankRows.length} bank lines, ${pack.files.emails.length} emails, 2 price lists, ${pack.files.invoices.length} sales invoices and the profile.`;
-      $("h1").focus();
+      $("loadStatus").textContent += ` (Loaded from ${how}.)`;
     } catch (err) {
       $("loadStatus").textContent = "";
-      $("loadError").textContent = "Could not read the zip: " + err.message;
+      $("loadError").textContent = "Could not read the files: " + err.message;
     }
-  });
+  }
+  autoLoad();
 
   function renderStatic() {
     $("clientName").textContent = "Client: " + cfg.business;
