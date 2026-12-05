@@ -357,11 +357,12 @@
       const moneyIn = items.filter((x) => x.amount > 0).reduce((a, x) => a + x.amount, 0);
       const moneyOut = items.filter((x) => x.amount < 0).reduce((a, x) => a + x.amount, 0);
       // lowest end-of-day balance inside the week (a bill can land before a receipt in the same week)
-      let low = bal + moneyIn + moneyOut, lowDate = e;
+      let low = Infinity, lowDate = e;
       for (const day of [...new Set(items.map((x) => x.date))].sort()) {
-        bal += items.filter((x) => x.date === day).reduce((a, x) => a + x.amount, 0);
+        bal = Math.round((bal + items.filter((x) => x.date === day).reduce((a, x) => a + x.amount, 0)) * 100) / 100;
         if (bal < low) { low = bal; lowDate = day; }
       }
+      if (low === Infinity) low = bal;
       weeks.push({ start: s, end: e, moneyIn, moneyOut, closing: bal, low, lowDate, items });
     }
     const lowest = weeks.reduce((lo, w) => (w.low < lo.low ? w : lo), weeks[0]);
