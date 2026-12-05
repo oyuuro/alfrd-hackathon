@@ -173,7 +173,7 @@
     const events = F.buildEvents({ ...base, dealStart: later }, s).concat(firstMonth);
     const series = daily(base, events);
     const first = events.filter((e) => e.kind === "steamline-receipt").map((e) => e.date).sort()[0];
-    return { low: lowOf(series), first };
+    return { low: lowOf(series), first, horizonEnd: base.horizonEnd };
   }
 
   // ---------- Voice tool: run the forecast with given terms, price and volume ----------
@@ -555,24 +555,27 @@
     const kgDefault = Math.round((o.kgPerMonth.value * cfg.smallerFirstMonthShare) / 10) * 10;
     const kg = typeof state.values.firstMonthKg === "number" ? state.values.firstMonthKg : kgDefault;
     const sm = smallerFirstMonth(kg);
-    const s60 = gap(d60.r.lowest.low), s30 = gap(d30.r.lowest.low), sS = gap(sm.low.bal);
+    // all three options over the same dates (the smaller start needs a longer window to reach its low point)
+    const win = { ...F.makeInputs(pack, A), horizonEnd: sm.horizonEnd };
+    const w60 = F.forecast(win, SCEN()[1]).lowest, w30 = F.forecast(win, SCEN()[2]).lowest;
+    const s60 = gap(w60.low), s30 = gap(w30.low), sS = gap(sm.low.bal);
     const p1 = `Hi ${who}, ${cfg.accountant} has checked the numbers for the ${buyer} offer.`;
     const p2 = s60 > 0
-      ? `If you accept ${o.termsDays.value}-day terms, your bank balance would drop to about ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)}, ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${buyer}'s first payment on ${day(d60.r.firstReceipt)}, so you would need about ${money(s60)} of extra cash, such as an overdraft, to cover the gap.`
-      : `If you accept ${o.termsDays.value}-day terms, your balance stays above ${money(A.buffer)}; the lowest point is about ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)}.`;
-    const p3 = `If ${buyer} agree to pay in ${d30.termsDays} days, your lowest balance would be about ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}${s30 > 0 ? `, still about ${money(s30)} short` : ""}.`;
+      ? `If you accept ${o.termsDays.value}-day terms, your bank balance would drop to about ${money(w60.low)} on ${day(w60.lowDate)}, ${relPay(w60.lowDate, d60.r.firstReceipt)} ${buyer}'s first payment on ${day(d60.r.firstReceipt)}, so you would need about ${money(s60)} of extra cash, such as an overdraft, to cover the gap.`
+      : `If you accept ${o.termsDays.value}-day terms, your balance stays above ${money(A.buffer)}; the lowest point is about ${money(w60.low)} on ${day(w60.lowDate)}.`;
+    const p3 = `If ${buyer} agree to pay in ${d30.termsDays} days, your lowest balance would be about ${money(w30.low)} on ${day(w30.lowDate)}${s30 > 0 ? `, still about ${money(s30)} short` : ""}.`;
     const p4 = `Starting with a smaller first month of ${kg.toLocaleString("en-GB")} kg (on ${o.termsDays.value}-day terms), your lowest balance would be about ${money(sm.low.bal)} on ${day(sm.low.date)}${sS > 0 ? `, about ${money(sS)} short` : ""}.`;
     const opts = [
-      `Accept ${o.termsDays.value} days: ${s60 > 0 ? `about ${money(s60)} short on ${day(d60.r.lowest.lowDate)}` : `no extra cash needed (lowest ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)})`}`,
-      `Ask for ${d30.termsDays} days: lowest balance ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}${s30 > 0 ? ` (about ${money(s30)} short)` : ""}`,
+      `Accept ${o.termsDays.value} days: ${s60 > 0 ? `about ${money(s60)} short on ${day(w60.lowDate)}` : `no extra cash needed (lowest ${money(w60.low)} on ${day(w60.lowDate)})`}`,
+      `Ask for ${d30.termsDays} days: lowest balance ${money(w30.low)} on ${day(w30.lowDate)}${s30 > 0 ? ` (about ${money(s30)} short)` : ""}`,
       `Smaller first month (${kg.toLocaleString("en-GB")} kg): lowest balance ${money(sm.low.bal)} on ${day(sm.low.date)}${sS > 0 ? ` (about ${money(sS)} short)` : ""}`,
     ];
-    const text = `${p1} ${p2} ${p3} ${p4}\n\nYour options:\n${opts.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\nThese figures use the assumptions ${cfg.accountant} confirmed; they are a forecast, not a guarantee.`;
+    const text = `${p1} ${p2} ${p3} ${p4}\n\nYour options:\n${opts.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\nThese figures use the assumptions ${cfg.accountant} confirmed; they are a forecast up to ${day(sm.horizonEnd)}, not a guarantee.`;
     const smCalc = calcBadge("Smaller first month", `<p>The first 4 weekly deliveries use ${kg.toLocaleString("en-GB")} kg a month; from ${day(F.addDays(o.startDate.value, 28))} the offered ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month ${badge(o.kgPerMonth.source)}. Paid in ${o.termsDays.value} days. Everything else is the same as the ${o.termsDays.value}-day scenario.</p><p>Lowest balance <b>${money(sm.low.bal)}</b> on ${longDay(sm.low.date)}.</p>`);
     $("mayaAnswer").innerHTML = `<div class="card maya-box">
       <ol class="opts">
-        <li>${esc(opts[0])} ${lowCalc(d60)}</li>
-        <li>${esc(opts[1])} ${lowCalc(d30)}</li>
+        <li>${esc(opts[0])} ${lowCalc({ name: d60.name, r: { lowest: w60 } })}</li>
+        <li>${esc(opts[1])} ${lowCalc({ name: d30.name, r: { lowest: w30 } })}</li>
         <li>${esc(opts[2])} ${smCalc}</li>
       </ol>
       <div class="a-row" style="margin:.2rem 0 1rem"><label for="firstMonthKg"><b>Smaller first month</b> (kg, set by ${esc(cfg.accountant)})</label>
