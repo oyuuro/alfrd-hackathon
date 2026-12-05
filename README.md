@@ -21,7 +21,7 @@ python3 pack/starter/hello_world.py larkhall
 python3 pack/starter/check.py
 ```
 
-The `pack/` folder is listed in `.gitignore`, so the 40 MB of data is never committed.
+`pack/` and `pack.zip` are listed in `.gitignore`, so the 40 MB of data is never committed.
 
 ---
 
