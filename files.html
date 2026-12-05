@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keane &amp; Keith pack browser</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { margin-bottom: .2rem; }
+  .note { color: #555; }
+  #status { margin: 1rem 0; font-weight: 600; }
+  details { border: 1px solid #ddd; border-radius: 6px; margin: .5rem 0; padding: .4rem .8rem; }
+  details details { margin-left: .5rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  ul { margin: .4rem 0 .6rem; padding-left: 1.2rem; }
+  li { font-family: ui-monospace, monospace; font-size: .85rem; }
+  .size { color: #888; }
+  .count { color: #888; font-weight: normal; }
+</style>
+</head>
+<body>
+<h1>Keane &amp; Keith pack browser</h1>
+<p><a href="index.html"><b>&larr; Back to the Steamline cash forecast</b></a></p>
+<p class="note">Pick <code>keane-keith-pack-full.zip</code>. The file is read inside your browser only &mdash; nothing is uploaded anywhere.</p>
+<input type="file" id="zip" accept=".zip">
+<div id="status"></div>
+<div id="out"></div>
+
+<script>
+// Reads only the zip's table of contents (the "central directory") - no libraries, no upload.
+function readZipNames(buf) {
+  const v = new DataView(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+    if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("This does not look like a zip file.");
+  const count = v.getUint16(eocd + 10, true);
+  let p = v.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  const files = [];
+  for (let n = 0; n < count; n++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw new Error("Zip table of contents is damaged.");
+    const size = v.getUint32(p + 24, true);
+    const nameLen = v.getUint16(p + 28, true);
+    const extraLen = v.getUint16(p + 30, true);
+    const commentLen = v.getUint16(p + 32, true);
+    const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
+    if (!name.endsWith("/")) files.push({ name, size });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+
+function fmtSize(b) {
+  return b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function section(title, groups, open) {
+  const d = el("details");
+  d.open = open;
+  const total = Object.values(groups).reduce((a, g) => a + g.length, 0);
+  const s = el("summary", title + " ");
+  s.appendChild(el("span", "(" + total + " files)", "count"));
+  d.appendChild(s);
+  for (const key of Object.keys(groups).sort()) {
+    const g = el("details");
+    const gs = el("summary", key + " ");
+    gs.appendChild(el("span", "(" + groups[key].length + ")", "count"));
+    g.appendChild(gs);
+    const ul = el("ul");
+    for (const f of groups[key].sort((a, b) => a.rest.localeCompare(b.rest))) {
+      const li = el("li", f.rest + " ");
+      li.appendChild(el("span", fmtSize(f.size), "size"));
+      ul.appendChild(li);
+    }
+    g.appendChild(ul);
+    d.appendChild(g);
+  }
+  return d;
+}
+
+document.getElementById("zip").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  const status = document.getElementById("status");
+  const out = document.getElementById("out");
+  out.innerHTML = "";
+  if (!file) return;
+  status.textContent = "Reading " + file.name + "...";
+  try {
+    const files = readZipNames(await file.arrayBuffer());
+    // Group: clients/<client>, this-week/<client>, firm/<subfolder>, everything else
+    const buckets = { "clients/": {}, "this-week/": {}, "firm/": {}, "other": {} };
+    for (const f of files) {
+      const parts = f.name.split("/");
+      let top = parts[0] + "/";
+      let bucket = buckets[top] ? top : "other";
+      let key, rest;
+      if (bucket === "other") {
+        key = parts.length > 1 ? parts[0] + "/" : "(top level)";
+        rest = parts.length > 1 ? parts.slice(1).join("/") : f.name;
+      } else {
+        key = parts.length > 2 ? parts[1] + "/" : "(files)";
+        rest = parts.length > 2 ? parts.slice(2).join("/") : parts.slice(1).join("/");
+      }
+      (buckets[bucket][key] = buckets[bucket][key] || []).push({ rest, size: f.size });
+    }
+    status.textContent = files.length + " files found in " + file.name;
+    out.appendChild(section("clients/", buckets["clients/"], true));
+    out.appendChild(section("this-week/", buckets["this-week/"], true));
+    out.appendChild(section("firm/", buckets["firm/"], true));
+    out.appendChild(section("Other files", buckets["other"], false));
+  } catch (e) {
+    status.textContent = "Could not read the zip: " + e.message;
+  }
+});
+</script>
+</body>
+</html>

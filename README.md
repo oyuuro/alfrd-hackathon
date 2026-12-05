@@ -9,12 +9,12 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
 - **Online:** https://oyuuro.github.io/alfrd-hackathon/ (works once GitHub Pages is switched on).
 - **On your computer:** download this repo and double-click `index.html` to open it in your browser.
 
-Then click **Choose file** and pick `keane-keith-pack-full.zip`. The page lists every file, grouped by
-`clients/`, `this-week/` and `firm/`. The zip is read inside your browser only - nothing is uploaded anywhere.
+It opens the Steamline cash forecast (below). The list of every file in the pack is on `files.html`, linked at the top
+of the page, grouped by `clients/`, `this-week/` and `firm/`. The zip is read inside your browser only - nothing is uploaded anywhere.
 
 ## Steamline cash forecast (Advise route, "Deal or no deal")
 
-Open `steamline.html` (or click the link at the top of the pack browser) and pick the zip. It answers Maya's question
+Open `index.html` and pick the zip. It answers Maya's question
 *"Can I afford to take the Steamline deal before they pay me?"* with a weekly cash forecast from 1 December for three
 scenarios: no deal, deal paid in 60 days, deal paid in 30 days.
 
