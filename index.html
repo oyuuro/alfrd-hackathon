@@ -147,11 +147,28 @@ function recalc() {
 }
 
 function renderCards(results) {
-  $("cards").innerHTML = results.map(({ name, r }) => `<div class="card"><h3>${esc(name)}</h3>
+  $("cards").innerHTML = results.map(({ key, name, r }) => `<div class="card"><h3>${esc(name)}</h3>
     <div class="small note">Lowest balance (end of any day)</div>
     <div class="big ${r.lowest.low < A.buffer ? "neg" : "pos"}">${F.money0(r.lowest.low)}</div>
     <div class="small">in the week of <b>${F.prettyDate(r.lowest.start)}</b> (on ${F.prettyDate(r.lowest.lowDate)})</div>
-    <div class="small" style="margin-top:.5rem">First Steamline payment: <b>${r.firstReceipt ? F.prettyDate(r.firstReceipt) : "none (no deal)"}</b></div></div>`).join("");
+    <div class="small" style="margin-top:.5rem">First Steamline payment: <b>${r.firstReceipt ? F.prettyDate(r.firstReceipt) : "none (no deal)"}</b></div>
+    ${key === "t60" ? `<p class="small" id="breakEven">${breakEvenSentence()}</p>` : ""}</div>`).join("");
+}
+
+// Lowest balance in the 60-day scenario if green coffee cost a different amount per kg.
+function lowestAt60(greenPricePerKg) {
+  const s = SCENARIOS()[1];
+  return F.forecast(F.makeInputs(pack, { ...A, greenPricePerKg }), s).lowest.low;
+}
+// Green-coffee cost per kg at which the 60-day lowest balance first drops below £0 (higher cost = lower balance).
+function breakEvenSentence() {
+  if (lowestAt60(0) < 0) return "Even if green coffee were free, the lowest balance on 60-day terms would still be below £0.";
+  let lo = 0, hi = 1000;
+  if (lowestAt60(hi) >= 0) return "The lowest balance on 60-day terms stays above £0 for any green-coffee cost up to £1,000 per kg.";
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (lowestAt60(mid) < 0) hi = mid; else lo = mid; }
+  const now = A.greenPricePerKg;
+  return `On 60-day terms the lowest balance drops below £0 once green coffee costs more than about <b>${F.money(lo)} per kg</b>` +
+    (now > lo ? ` — so at your assumed ${F.money(now)} it is already below £0.` : ` (you assumed ${F.money(now)}).`);
 }
 
 function renderAnswer(results) {
