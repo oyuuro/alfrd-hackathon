@@ -303,7 +303,8 @@
   // inputs: plain numbers/dates (see defaultInputs). scenario: { deal: bool, termsDays: number }
   F.buildEvents = function (inp, scenario) {
     const ev = [];
-    const add = (date, amount, kind, label, source) => ev.push({ date, amount, kind, label, source });
+    // payments are made in whole pence, so daily balances (rounded to pence in forecast()) don't drift
+    const add = (date, amount, kind, label, source) => ev.push({ date, amount: Math.round(amount * 100) / 100, kind, label, source });
     const end = inp.horizonEnd;
 
     // Baseline: same money in and out every week (assumption), on the first day of each week.
