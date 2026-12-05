@@ -6,7 +6,7 @@
 <title>Cashflow Check – Keane &amp; Keith</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -39,8 +39,9 @@
       <div class="section xs muted">
         <p id="sourceNote">Using the demo files built into the app.</p>
         <p><label for="zip" class="link" style="padding:0;display:inline-flex;align-items:center">Open data pack (.zip)</label>
-          <input type="file" id="zip" accept=".zip" class="sr"> for any client folder in the pack ·
-          <a href="files.html">Browse the pack files</a> · <a href="test.html">Tests</a></p>
+          <input type="file" id="zip" accept=".zip" class="sr"> for any client folder in the pack</p>
+        <p><a href="files.html">Browse the pack files</a></p>
+        <p><a href="test.html">Tests</a></p>
         <p>Credit: Keane &amp; Keith synthetic data, Alfrd (CC BY 4.0).</p>
       </div>
     </section>
@@ -90,7 +91,7 @@
           <li><b>What this tool can't know</b>: whether the roastery can make that much coffee (capacity and staff), whether the customer will pay on time, and when VAT is really paid or reclaimed.</li>
           <li><b>It doesn't decide anything.</b> It is a draft until <span class="acct">Fiona</span> checks it. "Publish" only posts to the Updates tab in this app; nothing is sent anywhere.</li>
           <li><b>Your data stays on this device.</b> The demo files in data/ ship with the app and are read in the browser; a zip you open is never uploaded. Decisions are saved in this browser only.
-            Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the Public Sans font, the Chart.js chart library and, if you start a voice chat, the ElevenLabs SDK.</li>
+            Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the fonts, the Chart.js chart library and, if you start a voice chat, the ElevenLabs SDK.</li>
         </ul>
       </details>
       <details class="section" id="logBox"><summary>Decision log</summary><ol id="log" class="xs" reversed></ol></details>

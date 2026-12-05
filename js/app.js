@@ -331,7 +331,7 @@
     const labels = results[0].series.map((p) => day(p.date));
     const idx = (d) => results[0].series.findIndex((p) => p.date === d);
     const terms = pack.offer.termsDays.value;
-    const look = { none: { c: "#5B6773", dash: [4, 4], w: 1.5 }, t60: { c: "#17212B", dash: [], w: 2 }, t30: { c: "#0F6B5C", dash: [], w: 2 } };
+    const look = { none: { c: "#6B7280", dash: [4, 4], w: 1.5 }, t60: { c: "#111827", dash: [], w: 2 }, t30: { c: "#0F4C81", dash: [], w: 2 } };
     const selX = results.find((x) => x.key === selected) || results[1], g = gapOf(selX);
     $("chartSummary").innerHTML = "<p><b>In words</b></p><ul>" + results.map((x) => {
       const b = belowPeriods(x.series);
@@ -344,7 +344,7 @@
         return `<td class="n">${money(c.low)}${x.r.lowest === c ? " (lowest)" : ""}${x.r.firstReceipt && c.start <= x.r.firstReceipt && c.end >= x.r.firstReceipt ? " (first payment)" : ""}</td>`; }).join("")}</tr>`).join("") + "</table>";
     if (!window.Chart) { $("chartBox").innerHTML = '<p class="muted">The chart could not load (it needs Chart.js from the internet). The summary and table below show the same numbers.</p>'; return; }
     const C = window.Chart;
-    C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.font.size = 12; C.defaults.color = "#5B6773";
+    C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.font.size = 12; C.defaults.color = "#6B7280";
     const ds = results.map((x) => ({ label: x.name, key: x.key, data: x.series.map((p) => p.bal), borderColor: look[x.key].c, borderDash: look[x.key].dash, borderWidth: look[x.key].w + (x.key === selected ? 0.5 : 0), pointRadius: 0, pointHoverRadius: 3, tension: 0, fill: false }));
     const overlay = {
       id: "overlay",
@@ -353,14 +353,14 @@
         ctx.save();
         if (g) {
           const x1 = x.getPixelForValue(idx(g.from)), x2 = x.getPixelForValue(idx(g.to));
-          ctx.fillStyle = "#FDECEA"; ctx.fillRect(x1, a.top, Math.max(2, x2 - x1), a.bottom - a.top);
+          ctx.fillStyle = "rgba(180,35,24,.08)"; ctx.fillRect(x1, a.top, Math.max(2, x2 - x1), a.bottom - a.top);
           ctx.fillStyle = "#B42318"; ctx.font = `600 12px ${C.defaults.font.family}`; ctx.textBaseline = "top";
           const txt = narrow ? "Suppliers paid first" : "Paying suppliers before Steamline pays".replace("Steamline", cfg.buyer);
           ctx.textAlign = x1 + ctx.measureText(txt).width + 6 > a.right ? "right" : "left";
           ctx.fillText(txt, ctx.textAlign === "left" ? x1 + 6 : Math.max(x2 - 6, a.left + ctx.measureText(txt).width + 4), a.top + 6);
         }
         const y0 = y.getPixelForValue(0);
-        if (y0 >= a.top && y0 <= a.bottom) { ctx.strokeStyle = "#17212B"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.left, y0); ctx.lineTo(a.right, y0); ctx.stroke(); ctx.fillStyle = "#17212B"; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.font = `12px ${C.defaults.font.family}`; ctx.fillText("£0", a.left + 4, y0 - 3); }
+        if (y0 >= a.top && y0 <= a.bottom) { ctx.strokeStyle = "#111827"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.left, y0); ctx.lineTo(a.right, y0); ctx.stroke(); ctx.fillStyle = "#111827"; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.font = `12px ${C.defaults.font.family}`; ctx.textAlign = "right"; ctx.fillText("£0", a.right - 4, y0 - 3); ctx.textAlign = "left"; }
         ctx.restore();
       },
       afterDatasetsDraw(ch) {
@@ -372,7 +372,7 @@
         const lowP = { x: x.getPixelForValue(idx(selX.r.lowest.lowDate)), y: y.getPixelForValue(selX.r.lowest.low) };
         ctx.fillStyle = "#B42318"; ctx.beginPath(); ctx.arc(lowP.x, lowP.y, 4, 0, 7); ctx.fill();
         ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(`Lowest ${money(selX.r.lowest.low)}`, Math.min(Math.max(lowP.x, a.left + 50), a.right - 50), Math.min(lowP.y + 8, a.bottom - 16));
-        if (selX.r.firstReceipt) { const i = idx(selX.r.firstReceipt); const p = { x: x.getPixelForValue(i), y: y.getPixelForValue(selX.series[i].bal) }; ctx.strokeStyle = "#0F6B5C"; ctx.lineWidth = 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0F6B5C"; ctx.textBaseline = "bottom"; ctx.fillText(narrow ? "First payment" : `First ${cfg.buyer} payment`, Math.min(Math.max(p.x, a.left + 60), a.right - 60), p.y - 8); }
+        if (selX.r.firstReceipt) { const i = idx(selX.r.firstReceipt); const p = { x: x.getPixelForValue(i), y: y.getPixelForValue(selX.series[i].bal) }; ctx.strokeStyle = "#0F4C81"; ctx.lineWidth = 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0F4C81"; ctx.textBaseline = "bottom"; ctx.fillText(narrow ? "First payment" : `First ${cfg.buyer} payment`, Math.min(Math.max(p.x, a.left + 60), a.right - 60), p.y - 8); }
         ctx.restore();
       },
     };
@@ -382,8 +382,8 @@
       options: { animation: false, responsive: true, maintainAspectRatio: false, layout: { padding: { right: 64, top: 8 } },
         interaction: { mode: "index", intersect: false },
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${short(results[c.datasetIndex])}: ${money(c.parsed.y)}` } } },
-        scales: { y: { border: { display: false }, grid: { color: "#DDE3EA", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
-          x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
+        scales: { y: { border: { display: false }, grid: { color: "#E5E7EB", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
+          x: { border: { color: "#E5E7EB" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
     });
   }
 
@@ -637,19 +637,26 @@
   const typeLabel = (t) => ({ files: "From your files", calc: "Calculated", needs: `Needs ${cfg.accountant}`, correction: "Correction", checked: `Checked by ${cfg.accountant}`, answer: `From ${cfg.accountant}` }[t] || t);
   const typeClass = { calc: "t-calc", needs: "t-needs", correction: "t-correction", checked: "t-fiona", answer: "t-fiona" };
   const newIds = new Set(), openIds = new Set();
-  const when = (e) => e.dateOnly ? new Date(e.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : time(e.t);
+  const when = (e) => {
+    if (e.dateOnly) return new Date(e.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const d = new Date(e.t);
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + "\n" + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  };
   function post(entry) { state.timeline = T.upsert(state.timeline, entry); newIds.add(entry.id); save(); }
   function renderTimeline() {
     const list = state.timeline;
     if (!list.length) { $("timeline").innerHTML = '<li class="empty">No updates yet. Press “Play this week” to replay what happened in the files.</li>'; return; }
     $("timeline").innerHTML = list.map((e) => {
       const srcs = (e.sources || []).filter(Boolean), open = openIds.has(e.id);
-      return `<li class="entry">
-        <div class="meta"><time datetime="${esc(e.t)}">${esc(when(e))}</time><span class="tag ${typeClass[e.type] || ""}">${esc(typeLabel(e.type))}</span>${newIds.has(e.id) ? '<span class="new">New</span>' : ""}</div>
+      return `<li class="entry${newIds.has(e.id) ? " fresh" : ""}">
+        <time datetime="${esc(e.t)}">${esc(when(e))}</time>
+        <div class="ebody">
+        <p class="ekind"><span class="tag ${typeClass[e.type] || ""}">${esc(typeLabel(e.type))}</span>${newIds.has(e.id) ? '<span class="new">New</span>' : ""}</p>
         <h3>${esc(e.headline)}</h3>
         ${e.body ? `<p>${esc(e.body).replace(/\n/g, "<br>")}</p>` : ""}
         ${srcs.length ? `<p class="xs">Source:${badge(srcs[0])}</p>` : e.type === "calc" || e.type === "correction" ? '<p class="xs muted">Calculated from the files and the assumptions.</p>' : ""}
         <details data-details="${esc(e.id)}"${open ? " open" : ""}><summary>Details</summary><div class="det">${open ? detailsHtml(e) : ""}</div></details>
+        </div>
       </li>`;
     }).join("");
     if (openIds.has("analysis") && $("chart")) renderChart();
@@ -669,11 +676,18 @@
     const all = (e.sources || []).filter(Boolean);
     const list = all.length ? `<p class="xs"><b>Sources</b></p><ul class="xs">${all.map((s) => `<li>${esc(s.note || base(s.file))}${badge(s)}</li>`).join("")}</ul>` : "";
     const queue = `<button type="button" class="link" data-goto="fiona">Open ${esc(cfg.accountant)}'s queue</button>`;
-    if (e.kind === "analysis") return `<p class="xs muted">The chart and table use the latest figures.</p>
+    if (e.kind === "analysis") {
+      const selX = results.find((x) => x.key === selected) || results[1];
+      const below = belowPeriods(selX.series);
+      const takeaway = below ? `${cfg.owner} runs out of cash on ${day(below.from)} (${selX.name})` : `${cfg.owner} never goes below £0 (${selX.name})`;
+      return `<p class="xs muted">The chart and table use the latest figures.</p>
+      <div class="charthead"><p class="ctitle">${esc(takeaway)}</p><p class="csub">Daily bank balance, £</p></div>
       <div class="chartbox" id="chartBox"><canvas id="chart" role="img" aria-label="Daily bank balance for the three options. The summary below gives the same information in words."></canvas></div>
+      <p class="csrc">Chart: calculated in this browser from the bank statements, price lists and the offer email.</p>
       <div id="chartSummary" class="xs"></div>
       <button type="button" class="btn quiet" id="tableToggle" aria-expanded="false" aria-controls="chartTable">Show as table</button>
       <div id="chartTable" class="tablewrap hidden"></div>${scenarioTable()}<p class="xs">${greenBreakEven()}</p>${list}`;
+    }
     if (e.kind === "balances") return `<table><tr><th>Month end</th><th class="n">Balance</th><th>Source</th></tr>${pack.monthEnds.map((m) => `<tr><td>${day(m.date)}</td><td class="n">${F.money(m.balance)}</td><td>${badge(m.source)}</td></tr>`).join("")}</table>`;
     if (e.kind === "spotted") { const s = pack.spotted.find((x) => "spotted-" + x.id === e.id), st = s && state.spotted[s.id];
       return `${list}<p class="xs">${esc(cfg.accountant)}'s decision: ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided yet"}</p>${queue}`; }
@@ -1014,7 +1028,7 @@
     if (id && /what|where|how|which|explain/.test(s)) return explain_figure(id);
     return ask_fiona(q);
   }
-  function say(who, html) { const li = document.createElement("li"); li.className = who; li.innerHTML = html; $("chat").appendChild(li); }
+  function say(who, html) { const li = document.createElement("li"); li.className = who; li.innerHTML = `<span class="who">${who === "me" ? "You" : "Answer"}</span>` + html; $("chat").appendChild(li); }
   const answerHtml = (r) => {
     const srcs = (r.sources || []).filter(Boolean);
     return `<p>${esc(r.text)}</p>${srcs.length ? `<p class="xs">Source:${srcs.map(badge).join("")}</p>` : ""}${r.calc ? `<p class="xs"><span class="tag t-calc">Calculated</span>${r.calc}</p>` : ""}${r.actions || ""}`;
