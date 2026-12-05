@@ -141,20 +141,20 @@ function recalc() {
 
 function renderCards(results) {
   $("cards").innerHTML = results.map(({ name, r }) => `<div class="card"><h3>${esc(name)}</h3>
-    <div class="small note">Lowest end-of-week balance</div>
-    <div class="big ${r.lowest.closing < A.buffer ? "neg" : "pos"}">${F.money0(r.lowest.closing)}</div>
-    <div class="small">in the week of <b>${F.prettyDate(r.lowest.start)}</b></div>
+    <div class="small note">Lowest balance (end of any day)</div>
+    <div class="big ${r.lowest.low < A.buffer ? "neg" : "pos"}">${F.money0(r.lowest.low)}</div>
+    <div class="small">in the week of <b>${F.prettyDate(r.lowest.start)}</b> (on ${F.prettyDate(r.lowest.lowDate)})</div>
     <div class="small" style="margin-top:.5rem">First Steamline payment: <b>${r.firstReceipt ? F.prettyDate(r.firstReceipt) : "none (no deal)"}</b></div></div>`).join("");
 }
 
 function renderAnswer(results) {
   const [none, d60, d30] = results.map((x) => x.r);
-  const gap = (r) => Math.max(0, A.buffer - r.lowest.closing);
-  const line = (x) => `<b>${esc(x.name)}:</b> lowest ${F.money0(x.r.lowest.closing)} in the week of ${F.prettyDate(x.r.lowest.start)}` +
+  const gap = (r) => Math.max(0, A.buffer - r.lowest.low);
+  const line = (x) => `<b>${esc(x.name)}:</b> lowest ${F.money0(x.r.lowest.low)} in the week of ${F.prettyDate(x.r.lowest.start)} (on ${F.prettyDate(x.r.lowest.lowDate)})` +
     (gap(x.r) > 0 ? ` — about <b>${F.money0(gap(x.r))}</b> short of the ${F.money0(A.buffer)} safety level.` : " — stays above the safety level.");
   const verdict = gap(d60) > 0
     ? `Maya, on these numbers you <b>can't</b> take Steamline on ${pack.offer.termsDays.value}-day terms without about <b>${F.money0(gap(d60))}</b> of extra cash (an overdraft, a loan, or better terms). You pay for beans and bags ${pack.profile.supplierTermsDays.value} days after buying them, but Steamline's first payment only arrives on ${F.prettyDate(d60.firstReceipt)}.`
-    : `Maya, on these numbers you <b>can</b> take Steamline on ${pack.offer.termsDays.value}-day terms: your balance stays at or above ${F.money0(A.buffer)}. The lowest point is ${F.money0(d60.lowest.closing)} in the week of ${F.prettyDate(d60.lowest.start)}.`;
+    : `Maya, on these numbers you <b>can</b> take Steamline on ${pack.offer.termsDays.value}-day terms: your balance stays at or above ${F.money0(A.buffer)}. The lowest point is ${F.money0(d60.lowest.low)} in the week of ${F.prettyDate(d60.lowest.start)}.`;
   $("answer").innerHTML = `<p>${verdict}</p><ul>${results.map((x) => `<li>${line(x)}</li>`).join("")}</ul>
     <p class="small"><b>What I assumed:</b> the yellow <span class="tag a">assumption</span> numbers below, especially your price per kg (${F.money(A.pricePerKg)}) and the cost of each kg.<br>
     <b>What I can't tell:</b> Arch Rival's recipe, prices from January (both price lists end ${pack.green.validTo ? F.prettyDate(pack.green.validTo.value) : "soon"}), and how December–March sales will go.<br>

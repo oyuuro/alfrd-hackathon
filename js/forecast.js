@@ -355,10 +355,15 @@
       const items = events.filter((x) => x.date >= s && x.date <= e);
       const moneyIn = items.filter((x) => x.amount > 0).reduce((a, x) => a + x.amount, 0);
       const moneyOut = items.filter((x) => x.amount < 0).reduce((a, x) => a + x.amount, 0);
-      bal += moneyIn + moneyOut;
-      weeks.push({ start: s, end: e, moneyIn, moneyOut, closing: bal, items });
+      // lowest end-of-day balance inside the week (a bill can land before a receipt in the same week)
+      let low = bal + moneyIn + moneyOut, lowDate = e;
+      for (const day of [...new Set(items.map((x) => x.date))].sort()) {
+        bal += items.filter((x) => x.date === day).reduce((a, x) => a + x.amount, 0);
+        if (bal < low) { low = bal; lowDate = day; }
+      }
+      weeks.push({ start: s, end: e, moneyIn, moneyOut, closing: bal, low, lowDate, items });
     }
-    const lowest = weeks.reduce((lo, w) => (w.closing < lo.closing ? w : lo), weeks[0]);
+    const lowest = weeks.reduce((lo, w) => (w.low < lo.low ? w : lo), weeks[0]);
     const firstReceipt = events.find((x) => x.kind === "steamline-receipt");
     return { scenario, weeks, lowest, firstReceipt: firstReceipt ? firstReceipt.date : null };
   };
