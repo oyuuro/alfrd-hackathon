@@ -452,7 +452,7 @@
     $("e_" + d.key).textContent = ok ? "" : `Not used: enter a number${isFinite(d.min) ? " from " + d.min : ""}${d.max != null ? " to " + d.max : ""}.`;
     if (!ok || v === A[d.key]) return;
     log(`Changed "${d.label}" from ${fmtVal(d, A[d.key])} to ${fmtVal(d, v)}`);
-    A[d.key] = v; state.values[d.key] = v; save();
+    A[d.key] = v; state.values[d.key] = v; delete state.confirmed[d.key]; save();
     recalc();
   });
   $("assumptions").addEventListener("click", (e) => {
