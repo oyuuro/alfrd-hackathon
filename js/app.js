@@ -331,7 +331,7 @@
     const labels = results[0].series.map((p) => day(p.date));
     const idx = (d) => results[0].series.findIndex((p) => p.date === d);
     const terms = pack.offer.termsDays.value;
-    const look = { none: { c: "#5B6773", dash: [4, 4], w: 1.5 }, t60: { c: "#17212B", dash: [], w: 2 }, t30: { c: "#0F6B5C", dash: [], w: 2 } };
+    const look = { none: { c: "#9CA3AF", dash: [4, 4], w: 1.5 }, t60: { c: "#0B0B0F", dash: [], w: 2 }, t30: { c: "#0E8A5F", dash: [], w: 2 } };
     const selX = results.find((x) => x.key === selected) || results[1], g = gapOf(selX);
     $("chartSummary").innerHTML = "<p><b>In words</b></p><ul>" + results.map((x) => {
       const b = belowPeriods(x.series);
@@ -344,7 +344,7 @@
         return `<td class="n">${money(c.low)}${x.r.lowest === c ? " (lowest)" : ""}${x.r.firstReceipt && c.start <= x.r.firstReceipt && c.end >= x.r.firstReceipt ? " (first payment)" : ""}</td>`; }).join("")}</tr>`).join("") + "</table>";
     if (!window.Chart) { $("chartBox").innerHTML = '<p class="muted">The chart could not load (it needs Chart.js from the internet). The summary and table below show the same numbers.</p>'; return; }
     const C = window.Chart;
-    C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.font.size = 12; C.defaults.color = "#5B6773";
+    C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.font.size = 12; C.defaults.color = "#9CA3AF";
     const ds = results.map((x) => ({ label: x.name, key: x.key, data: x.series.map((p) => p.bal), borderColor: look[x.key].c, borderDash: look[x.key].dash, borderWidth: look[x.key].w + (x.key === selected ? 0.5 : 0), pointRadius: 0, pointHoverRadius: 3, tension: 0, fill: false }));
     const overlay = {
       id: "overlay",
@@ -372,7 +372,7 @@
         const lowP = { x: x.getPixelForValue(idx(selX.r.lowest.lowDate)), y: y.getPixelForValue(selX.r.lowest.low) };
         ctx.fillStyle = "#B42318"; ctx.beginPath(); ctx.arc(lowP.x, lowP.y, 4, 0, 7); ctx.fill();
         ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(`Lowest ${money(selX.r.lowest.low)}`, Math.min(Math.max(lowP.x, a.left + 50), a.right - 50), Math.min(lowP.y + 8, a.bottom - 16));
-        if (selX.r.firstReceipt) { const i = idx(selX.r.firstReceipt); const p = { x: x.getPixelForValue(i), y: y.getPixelForValue(selX.series[i].bal) }; ctx.strokeStyle = "#0F6B5C"; ctx.lineWidth = 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0F6B5C"; ctx.textBaseline = "bottom"; ctx.fillText(narrow ? "First payment" : `First ${cfg.buyer} payment`, Math.min(Math.max(p.x, a.left + 60), a.right - 60), p.y - 8); }
+        if (selX.r.firstReceipt) { const i = idx(selX.r.firstReceipt); const p = { x: x.getPixelForValue(i), y: y.getPixelForValue(selX.series[i].bal) }; ctx.strokeStyle = "#0E8A5F"; ctx.lineWidth = 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0E8A5F"; ctx.textBaseline = "bottom"; ctx.fillText(narrow ? "First payment" : `First ${cfg.buyer} payment`, Math.min(Math.max(p.x, a.left + 60), a.right - 60), p.y - 8); }
         ctx.restore();
       },
     };
@@ -382,8 +382,8 @@
       options: { animation: false, responsive: true, maintainAspectRatio: false, layout: { padding: { right: 64, top: 8 } },
         interaction: { mode: "index", intersect: false },
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${short(results[c.datasetIndex])}: ${money(c.parsed.y)}` } } },
-        scales: { y: { border: { display: false }, grid: { color: "#DDE3EA", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
-          x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
+        scales: { y: { border: { display: false }, grid: { color: "#ECEDF0", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
+          x: { border: { color: "#ECEDF0" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
     });
   }
 
