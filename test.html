@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test: 60 vs 30 day terms</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  .pass { color: #15803d; font-weight: 700; } .fail { color: #b91c1c; font-weight: 700; }
+  li { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<p><a href="steamline.html">&larr; Back to the forecast</a></p>
+<h1>Test: switching 60 to 30 days</h1>
+<p>Checks that changing Steamline's payment terms from 60 to 30 days moves <b>only</b> Steamline's payments to Maya,
+and leaves every supplier payment (and rent, loan, usual costs) on exactly the same dates and amounts.</p>
+<h2>1. With sample numbers (runs automatically)</h2>
+<ul id="sample"></ul>
+<h2>2. With the real pack (optional)</h2>
+<p>Pick <code>keane-keith-pack-full.zip</code> to run the same checks on the real files. Nothing is uploaded.</p>
+<input type="file" id="zip" accept=".zip">
+<ul id="real"></ul>
+<h2 id="overall"></h2>
+
+<script src="js/forecast.js"></script>
+<script>
+const F = window.Forecast;
+const key = (e) => `${e.date}|${e.kind}|${e.amount.toFixed(6)}`;
+
+function runChecks(inp) {
+  const e60 = F.buildEvents(inp, { deal: true, termsDays: 60 });
+  const e30 = F.buildEvents(inp, { deal: true, termsDays: 30 });
+  const none = F.buildEvents(inp, { deal: false, termsDays: 0 });
+  const isReceipt = (e) => e.kind === "steamline-receipt";
+  const isSupplier = (e) => e.kind.startsWith("supplier-");
+  const same = (a, b) => a.length === b.length && a.map(key).sort().join() === b.map(key).sort().join();
+  const r60 = e60.filter(isReceipt), r30 = e30.filter(isReceipt);
+  const results = [];
+  const check = (name, ok) => results.push({ name, ok });
+
+  check(`Supplier payments are identical (${e60.filter(isSupplier).length} payments: same dates, same amounts)`,
+    e60.filter(isSupplier).length > 0 && same(e60.filter(isSupplier), e30.filter(isSupplier)));
+  check("Rent, loan and usual weekly money in/out are identical",
+    same(e60.filter((e) => !isReceipt(e) && !isSupplier(e)), e30.filter((e) => !isReceipt(e) && !isSupplier(e))));
+  check(`Same number of Steamline payments (${r60.length}) with the same amounts`,
+    r60.length > 0 && r60.length === r30.length && r60.every((e, i) => Math.abs(e.amount - r30[i].amount) < 1e-9));
+  check("Every Steamline payment arrives exactly 30 days earlier",
+    r60.every((e, i) => F.daysBetween(r30[i].date, e.date) === 30));
+  check("Steamline payments are the only thing that changed",
+    same(e60.filter((e) => !isReceipt(e)), e30.filter((e) => !isReceipt(e))));
+  check("'No deal' has no Steamline or supplier lines, and the same rent/loan/usual lines",
+    !none.some((e) => isReceipt(e) || isSupplier(e)) && same(none, e60.filter((e) => !isReceipt(e) && !isSupplier(e))));
+  return results;
+}
+
+function show(list, results) {
+  document.getElementById(list).innerHTML = results.map((r) => `<li><span class="${r.ok ? "pass" : "fail"}">${r.ok ? "PASS" : "FAIL"}</span> ${r.name}</li>`).join("");
+  const all = [...document.querySelectorAll("li span")];
+  const failed = all.filter((s) => s.className === "fail").length;
+  document.getElementById("overall").innerHTML = failed ? `<span class="fail">${failed} check(s) failed</span>` : `<span class="pass">All ${all.length} checks passed</span>`;
+}
+
+// Sample numbers chosen only for the test; they are not used by the forecast page.
+const sample = {
+  startDate: "2026-12-01", horizonEnd: "2027-06-30", openingBalance: 10000, holidays: new Set(["2026-12-25", "2027-01-01"]),
+  rent: { amount: 1000, day: 1, source: "test" }, loan: { amount: 300, day: 15, source: "test" }, supplierTermsDays: 30,
+  kgPerMonth: 1000, dealStart: "2027-01-11", bagKg: 1, bagPricePer1000: 200, cartonPricePer100: 80, packagingVatPct: 20,
+  pricePerKg: 20, greenPricePerKg: 8, roastLossPct: 15, otherCostPerKg: 1, kgPerCarton: 10, buyDaysBefore: 7, invoiceDelayDays: 2,
+  baselineWeeklyIn: 5000, baselineWeeklyOut: 4500, buffer: 0,
+};
+show("sample", runChecks(sample));
+
+document.getElementById("zip").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  document.getElementById("real").innerHTML = "<li>Reading…</li>";
+  try {
+    const pack = await F.loadPack(await f.arrayBuffer());
+    const a = { pricePerKg: pack.archRivalPrice.value, greenPricePerKg: pack.green.rows[0].price, roastLossPct: 15, otherCostPerKg: 1.5,
+      kgPerCarton: 12, buyDaysBefore: 7, invoiceDelayDays: 0, baselineWeeklyIn: pack.baseline.weeklyIn.value, baselineWeeklyOut: pack.baseline.weeklyOut.value, buffer: 0 };
+    show("real", runChecks(F.makeInputs(pack, a)));
+  } catch (e) {
+    document.getElementById("real").innerHTML = `<li class="fail"></li>`;
+    document.querySelector("#real li").textContent = "Could not read the zip: " + e.message;
+  }
+});
+</script>
+</body>
+</html>
