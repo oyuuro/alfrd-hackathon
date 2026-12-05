@@ -491,7 +491,8 @@
   }
   $("resetBtn").addEventListener("click", () => {
     if (!window.confirm("Clear every confirmation, change and decision saved in this browser?")) return;
-    state = { values: {}, confirmed: {}, log: [], spotted: {} }; save();
+    state = { values: {}, confirmed: {}, log: [], spotted: {}, legacyImported: true }; save();
+    if (cfg.legacyCheckKey) try { localStorage.removeItem(cfg.legacyCheckKey); } catch (e) { /* storage may be off */ }
     for (const d of defs()) A[d.key] = d.def;
     renderStatic(); recalc();
   });
