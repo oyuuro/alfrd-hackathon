@@ -3,337 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cashflow Check</title>
-<link rel="icon" href="data:,">
+<title>Cashflow Check – Keane &amp; Keith</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #F6F8FA; --surface: #FFFFFF; --ink: #17212B; --muted: #5B6773; --line: #DDE3EA;
-    --accent: #0F6B5C; --warn: #B45309; --warn-bg: #FEF3E2; --bad: #B42318; --bad-bg: #FDECEA;
-    --font: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s6: 48px;
-    --r-panel: 12px; --r-ctrl: 8px;
-    --t-xl: 32px; --t-l: 22px; --t-m: 17px; --t-s: 15px; --t-xs: 13px;
-    --ease: 150ms ease;
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 var(--t-s)/1.5 var(--font); }
-  h1, h2, h3 { font-weight: 600; line-height: 1.2; margin: 0; }
-  h1 { font-size: var(--t-l); } h2 { font-size: var(--t-l); } h3 { font-size: var(--t-m); }
-  p { margin: 0; }
-  a { color: var(--accent); }
-  b, strong { font-weight: 600; }
-  .num, .money, td, th, time, .tnum { font-variant-numeric: tabular-nums; }
-  .muted { color: var(--muted); } .xs { font-size: var(--t-xs); }
-  .hidden { display: none !important; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (prefers-reduced-motion: no-preference) { .anim { transition: background-color var(--ease), border-color var(--ease), color var(--ease); } }
-
-  /* top bar */
-  .top { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
-  .top .in { max-width: 1080px; margin: 0 auto; padding: 12px var(--s3); display: flex; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s3); flex-wrap: wrap; }
-  .product { font-weight: 600; font-size: var(--t-m); }
-  .top .meta { display: flex; gap: var(--s3); flex-wrap: wrap; font-size: var(--t-xs); color: var(--muted); }
-
-  /* shell: rail + main */
-  .shell { max-width: 1080px; margin: 0 auto; padding: var(--s4) var(--s3) var(--s6); display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--s6); }
-  .rail { position: sticky; top: 80px; align-self: start; }
-  .rail ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
-  .rail a { display: flex; gap: 12px; align-items: baseline; padding: var(--s1) 0 var(--s1) var(--s2); margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: var(--t-s); }
-  .rail a .n { font-size: var(--t-xs); min-width: 1ch; }
-  .rail a[aria-current="step"] { color: var(--ink); font-weight: 600; border-left-color: var(--accent); }
-  .rail a:hover { color: var(--ink); }
-  body:not(.loaded) .rail a { pointer-events: none; opacity: .55; }
-  main { min-width: 0; }
-
-  /* intro */
-  .intro h1 { margin-bottom: var(--s1); }
-  .intro .lead { color: var(--muted); max-width: 40rem; margin-bottom: var(--s3); }
-  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .picker label { font-weight: 600; }
-  input[type=file] { font: inherit; font-size: var(--t-s); max-width: 100%; }
-  input[type=file]::file-selector-button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: var(--r-ctrl); padding: var(--s1) var(--s2); margin-right: 12px; cursor: pointer; }
-  #loadStatus { margin-top: var(--s1); }
-  #loadError { margin-top: var(--s1); color: var(--bad); font-weight: 600; }
-  .links { display: flex; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s2); font-size: var(--t-xs); }
-  details.how { margin-top: var(--s2); border-top: 1px solid var(--line); padding-top: var(--s2); }
-  details.how summary { cursor: pointer; font-weight: 600; }
-  details.how ul { margin: var(--s1) 0 0; padding-left: 20px; color: var(--ink); }
-  details.how li { margin: var(--s1) 0; }
-
-  /* steps */
-  .step { padding-top: var(--s6); scroll-margin-top: 64px; }
-  .step > h2 { margin-bottom: var(--s2); }
-  .step .sub { color: var(--muted); margin: calc(-1 * var(--s1)) 0 var(--s2); max-width: 44rem; }
-  .row { padding: var(--s2) 0; border-top: 1px solid var(--line); }
-  .row:last-child { border-bottom: 1px solid var(--line); }
-
-  /* sources, tags */
-  .src { font: inherit; font-size: var(--t-xs); color: var(--muted); background: none; border: 0; padding: 0; margin-left: 6px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
-  .src:hover { color: var(--accent); }
-  .src.calc { color: var(--accent); }
-  .tag { display: inline-block; font-size: var(--t-xs); font-weight: 600; color: var(--warn); background: var(--warn-bg); padding: 0 6px; line-height: 20px; white-space: nowrap; }
-  .tag.plain { color: var(--muted); background: var(--bg); }
-
-  /* question */
-  .quote-maya { font-size: var(--t-l); line-height: 1.2; font-weight: 600; margin: 0 0 var(--s1); }
-  .quote-maya q { quotes: "\201C" "\201D"; }
-  dl.terms { display: grid; grid-template-columns: 10rem 1fr; margin: var(--s2) 0 0; }
-  dl.terms dt, dl.terms dd { padding: 12px 0; border-top: 1px solid var(--line); margin: 0; }
-  dl.terms dt { color: var(--muted); }
-  dl.terms dd { font-weight: 600; }
-
-  /* what I read */
-  ul.read { list-style: none; margin: 0; padding: 0; }
-  ul.read > li { display: grid; grid-template-columns: 16rem 1fr; gap: var(--s1) var(--s3); padding: 12px 0; border-top: 1px solid var(--line); }
-  ul.read > li:last-child { border-bottom: 1px solid var(--line); }
-  ul.read .file { font-weight: 600; overflow-wrap: anywhere; }
-  ul.read .what span.item { display: inline-block; margin: 0 var(--s2) 4px 0; }
-
-  /* the answer panel */
-  .answer-panel { background: var(--surface); border-radius: var(--r-panel); box-shadow: 0 1px 2px rgba(23,33,43,.06), 0 8px 24px rgba(23,33,43,.06); padding: var(--s4); }
-  .answer-meta { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center; margin-bottom: var(--s2); }
-  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--r-ctrl); }
-  .chip svg { width: 14px; height: 14px; flex: none; }
-  .chip.bad { color: var(--bad); background: var(--bad-bg); } .chip.good { color: var(--accent); background: #E7F2EF; }
-  .check { font-size: var(--t-xs); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
-  .check svg { width: 14px; height: 14px; flex: none; }
-  .check.ok { color: var(--accent); font-weight: 600; } .check.draft { color: var(--warn); font-weight: 600; }
-  .verdict { font-size: var(--t-xl); line-height: 1.2; font-weight: 600; letter-spacing: -.01em; max-width: 30ch; }
-  .verdict-sub { color: var(--muted); margin-top: var(--s2); max-width: 44rem; }
-  .chartbox { position: relative; height: 320px; margin-top: var(--s4); }
-  .chart-foot { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
-  #chartSummary ul { margin: var(--s1) 0 var(--s2); padding-left: 20px; }
-  #chartSummary li { margin: 4px 0; }
-
-  /* buttons and inputs */
-  .btn { font: inherit; font-size: var(--t-s); font-weight: 600; border-radius: var(--r-ctrl); padding: 6px var(--s2); border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; line-height: 1.5; }
-  .btn.quiet { background: var(--surface); color: var(--ink); border-color: var(--line); }
-  .btn.quiet:hover { border-color: var(--muted); }
-  .btn[aria-pressed=true] { background: #E7F2EF; color: var(--accent); border-color: var(--accent); }
-  input[type=number], input[type=text], textarea { font: inherit; font-size: var(--t-s); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctrl); padding: 6px 10px; font-variant-numeric: tabular-nums; }
-  input[type=number]:hover, input[type=text]:hover { border-color: var(--muted); }
-  input[aria-invalid=true] { border-color: var(--bad); }
-
-  /* tables */
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 12px var(--s1); border-bottom: 1px solid var(--line); vertical-align: top; font-size: var(--t-s); }
-  th { font-weight: 600; }
-  td.n, th.n { text-align: right; white-space: nowrap; }
-  .tablewrap { overflow-x: auto; margin-top: var(--s2); }
-  table.scen th, table.scen td { border-top: 2px solid transparent; }
-  table.scen th.sel, table.scen td.sel { border-top-color: transparent; background: var(--surface); }
-  table.scen thead th.sel { border-top-color: var(--accent); }
-  table.scen thead th button { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; text-align: left; }
-  table.scen thead th:not(.sel) button { color: var(--muted); }
-  table.scen td.col { cursor: pointer; }
-  table.scen .big { font-size: var(--t-m); font-weight: 600; }
-  .neg { color: var(--bad); }
-  .note { margin-top: var(--s2); color: var(--muted); max-width: 44rem; }
-  .note b { color: var(--ink); }
-
-  /* assumptions */
-  .a-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
-  .a-item:last-child { border-bottom: 1px solid var(--line); }
-  .a-item.top { }
-  .a-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s1); }
-  .a-name label { font-weight: 600; }
-  .a-name .rank { font-size: var(--t-xs); color: var(--muted); }
-  .a-text { color: var(--muted); font-size: var(--t-xs); margin-top: 4px; max-width: 40rem; }
-  .a-ctrl { display: flex; align-items: center; gap: var(--s1); flex-wrap: wrap; justify-content: flex-end; }
-  .a-ctrl input { width: 8.5rem; text-align: right; }
-  .a-ctrl .unit { color: var(--muted); font-size: var(--t-xs); min-width: 3.5rem; }
-  .a-state { font-size: var(--t-xs); color: var(--muted); grid-column: 2; text-align: right; }
-  .a-state.ok { color: var(--accent); font-weight: 600; } .a-state.changed { color: var(--warn); font-weight: 600; }
-  .err-msg { color: var(--bad); font-size: var(--t-xs); font-weight: 600; grid-column: 1 / -1; }
-  .err-msg:empty { display: none; }
-  .breakeven { grid-column: 1 / -1; padding: 12px var(--s2); background: var(--surface); border-left: 3px solid var(--accent); font-weight: 600; }
-  .sub-block { margin-top: var(--s4); }
-  .sub-block h3 { margin-bottom: var(--s1); }
-  ul.other { margin: 0; padding-left: 20px; } ul.other li { margin: var(--s1) 0; }
-  details.log summary { cursor: pointer; font-weight: 600; }
-  details.log ol { margin: var(--s1) 0; padding-left: 20px; font-size: var(--t-xs); }
-  details.log li { margin: 4px 0; }
-
-  /* spotted */
-  .spot { background: var(--surface); border-left: 3px solid var(--bad); padding: var(--s3); }
-  .spot + .spot { margin-top: var(--s2); }
-  .spot h3 { margin-bottom: var(--s1); }
-  .domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s2); margin: var(--s2) 0; }
-  .domains .lbl { font-size: var(--t-xs); color: var(--muted); }
-  .domain { font-size: var(--t-m); font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }
-  .domain mark { background: var(--bad-bg); color: var(--bad); text-decoration: underline; text-underline-offset: 3px; padding: 0 1px; }
-  .spot dl { display: grid; grid-template-columns: 9rem 1fr; margin: 0; }
-  .spot dt, .spot dd { margin: 0; padding: var(--s1) 0; border-top: 1px solid var(--line); }
-  .spot dt { color: var(--muted); }
-  .hold { margin: var(--s2) 0; font-weight: 600; color: var(--bad); }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; margin-top: var(--s2); }
-
-  /* answer for Maya */
-  .maya { background: var(--surface); padding: var(--s3); border-top: 2px solid var(--accent); }
-  .maya ol { margin: 0 0 var(--s2); padding-left: 20px; } .maya li { margin: var(--s1) 0; }
-  .maya textarea { width: 100%; min-height: 14rem; resize: vertical; line-height: 1.5; margin-top: 4px; }
-  .locked { color: var(--muted); padding: var(--s2) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .inline-field { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center; margin-bottom: var(--s2); }
-  .inline-field input { width: 8rem; text-align: right; }
-
-  /* voice */
-  .voice { margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--line); }
-  .voice h2 { font-size: var(--t-m); margin-bottom: var(--s1); }
-
-  /* side panel */
-  #scrim { position: fixed; inset: 0; background: rgba(23,33,43,.28); z-index: 20; }
-  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--surface); z-index: 21; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-  #panel[hidden], #scrim[hidden] { display: none; }
-  #panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--line); }
-  #panel h2 { font-size: var(--t-m); overflow-wrap: anywhere; }
-  #panelKind { font-size: var(--t-xs); color: var(--muted); margin-bottom: 4px; }
-  #panelBody { padding: var(--s3); overflow-y: auto; }
-  #panelBody p + p { margin-top: var(--s1); }
-  pre.file { white-space: pre-wrap; word-break: break-word; font: 400 var(--t-xs)/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); border: 1px solid var(--line); padding: var(--s1) 0; margin: var(--s1) 0; }
-  pre.file .l { display: block; padding: 2px var(--s2); }
-  pre.file .l.hit { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
-  pre.file .ln { display: inline-block; min-width: 3rem; color: var(--muted); user-select: none; }
-
-  /* mobile: rail becomes a top stepper */
-  @media (max-width: 860px) {
-    .shell { grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--s3) var(--s2) var(--s6); }
-    .top .in { padding: 12px var(--s2); }
-    .rail { position: sticky; top: 0; z-index: 9; background: var(--bg); margin: 0 calc(-1 * var(--s2)); padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); }
-    body:not(.loaded) .rail { display: none; }
-    .rail ol { display: flex; gap: 4px; border: 0; align-items: center; }
-    .rail a { padding: 4px; border: 0; margin: 0; gap: 6px; }
-    .rail a .n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font-size: var(--t-xs); }
-    .rail a[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .rail a .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .rail a[aria-current="step"] .t { position: static; width: auto; height: auto; clip: auto; }
-    .top { position: static; }
-    .step { scroll-margin-top: 56px; padding-top: var(--s4); }
-    .answer-panel { padding: var(--s3) var(--s2); margin: 0 calc(-1 * var(--s1)); }
-    .verdict { font-size: 26px; }
-    .chartbox { height: 260px; }
-    dl.terms { grid-template-columns: 1fr; } dl.terms dd { border-top: 0; padding-top: 0; }
-    ul.read > li { grid-template-columns: 1fr; }
-    .a-item { grid-template-columns: 1fr; } .a-ctrl { justify-content: flex-start; } .a-state { grid-column: 1; text-align: left; }
-    .spot dl { grid-template-columns: 1fr; } .spot dd { border-top: 0; padding-top: 0; }
-    .spot { padding: var(--s2); }
-  }
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header class="top"><div class="in">
-  <span class="product">Cashflow Check</span>
-  <span class="meta"><span id="clientName">Client: not loaded yet</span><span>Read in your browser – nothing uploaded</span></span>
-</div></header>
-
-<div class="shell">
-  <nav class="rail" aria-label="Steps">
-    <ol>
-      <li><a href="#step1" data-step="step1"><span class="n">1</span><span class="t">Question</span></a></li>
-      <li><a href="#step2" data-step="step2"><span class="n">2</span><span class="t">What I read</span></a></li>
-      <li><a href="#step3" data-step="step3"><span class="n">3</span><span class="t">Answer</span></a></li>
-      <li><a href="#step4" data-step="step4"><span class="n">4</span><span class="t">Not sure about</span></a></li>
-      <li><a href="#step5" data-step="step5"><span class="n">5</span><span class="t">Spotted</span></a></li>
-      <li><a href="#step6" data-step="step6"><span class="n">6</span><span class="t" id="railMaya">Answer for the client</span></a></li>
-    </ol>
-  </nav>
+<div class="app">
+  <header class="bar">
+    <h1>Cashflow Check</h1>
+    <span class="demo" title="Demo: uses synthetic files">Demo</span>
+    <span class="spacer"></span>
+    <button type="button" class="link" id="guideBtn">Guide</button>
+  </header>
+  <p id="loadStatus" role="status" class="xs muted" style="padding:8px 16px 0;margin:0"></p>
+  <p id="loadError" role="alert" class="err-msg" style="padding:0 16px"></p>
 
   <main>
-    <section class="intro" aria-labelledby="introTitle">
-      <h1 id="introTitle">Can the client afford it?</h1>
-      <p class="lead">For the accountant: open the client's files, check what was found, confirm the assumptions, then copy a checked answer for the client.</p>
-      <div class="picker">
-        <label for="zip">Client files (the original pack zip)</label>
-        <input type="file" id="zip" accept=".zip">
+    <section id="tab-updates" role="tabpanel" aria-labelledby="t-updates">
+      <h2 class="sr">Updates</h2>
+      <article class="pinned" aria-labelledby="pinTitle">
+        <h2 id="pinTitle">Where things stand</h2>
+        <p id="pinStatus" class="check"></p>
+        <p id="pinVerdict" class="verdict">Reading the files…</p>
+        <ul id="pinBullets"></ul>
+        <button type="button" class="btn quiet hidden" id="readAloud">Read aloud</button>
+      </article>
+      <div class="replay">
+        <div class="row"><button type="button" class="btn" id="playBtn">Play this week</button>
+          <button type="button" class="btn quiet hidden" id="skipBtn">Show all now</button></div>
+        <p class="xs muted" style="margin:4px 0 0">Demo replay of real file events, one every 3 seconds. Times come from the files.</p>
       </div>
-      <div id="loadStatus" class="muted xs" role="status" aria-live="polite"></div>
-      <div id="loadError" role="alert"></div>
-      <div class="links"><a href="files.html">Browse every file in the pack</a><a href="test.html">Run the 60 vs 30 day test</a></div>
-      <details class="how" id="howItWorks">
-        <summary>How this works and its limits</summary>
-        <ul>
-          <li><b>Read from Maya's files</b> <span class="tag plain">from file</span>: her bank statements (opening balance, rent, loan, usual money in and out),
-            the Steamline email (kg per month, first delivery, payment terms), supplier price lists, her current café price, bank holidays, and her emails
-            (checked for bank-detail change requests). Each figure links to the file and line it came from.</li>
-          <li><b>Assumed</b> <span class="tag">Assumption</span>: the price per kg for Steamline, green-coffee cost, roasting loss, other costs per kg,
-            carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. You can change all of these.</li>
-          <li><b>What this tool can't know</b>: whether Maya can actually roast that much coffee (roasting capacity and staff),
-            whether Steamline will pay on time (the buyer's ability to pay), and when VAT is really paid or reclaimed (VAT timing).</li>
-          <li><b>It doesn't decide anything.</b> It is a draft for Fiona to check, and nothing is sent anywhere.</li>
-          <li><b>Your data stays in your browser.</b> The zip is read on this computer only and never uploaded. Fiona's decisions are saved in this browser only.
-            Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the Public Sans font, the Chart.js chart library and,
-            if you start a voice chat, the ElevenLabs SDK.</li>
-        </ul>
+      <ol id="timeline" class="timeline" aria-live="polite" aria-label="Updates, newest first"></ol>
+      <div class="section xs muted">
+        <p id="sourceNote">Using the demo files built into the app.</p>
+        <p><label for="zip" class="link" style="padding:0;display:inline-flex;align-items:center">Open data pack (.zip)</label>
+          <input type="file" id="zip" accept=".zip" class="sr"> for any client folder in the pack ·
+          <a href="files.html">Browse the pack files</a> · <a href="test.html">Tests</a></p>
+        <p>Credit: Keane &amp; Keith synthetic data, Alfrd (CC BY 4.0).</p>
+      </div>
+    </section>
+
+    <section id="tab-ask" role="tabpanel" aria-labelledby="t-ask" hidden>
+      <h2>Ask</h2>
+      <p class="muted">Answers come only from the files and the forecast. Anything else goes to <span class="acct">Fiona</span>.</p>
+      <div class="chips" id="chips" aria-label="Suggested questions"></div>
+      <ol class="chat" id="chat" aria-live="polite" aria-label="Questions and answers"></ol>
+      <form class="askform" id="askForm">
+        <label for="askInput" class="xs muted">Your question</label>
+        <div class="row"><input type="text" id="askInput" autocomplete="off" placeholder="e.g. What if they pay in 45 days?"><button type="submit" class="btn">Ask</button></div>
+      </form>
+      <details class="section" id="voiceSetup">
+        <summary>Voice (optional)</summary>
+        <p class="xs muted">Paste an ElevenLabs agent ID to talk to the assistant. It can only call the same tools as this tab
+          (<code>run_scenario</code>, <code>explain_figure</code>, <code>latest_update</code>, <code>ask_fiona</code>, <code>run_forecast</code>, <code>get_situation</code>, <code>what_would_change_the_answer</code>); it cannot change <span class="acct">Fiona</span>'s decisions.</p>
+        <label for="agentId" class="xs">ElevenLabs agent ID</label>
+        <input type="text" id="agentId" value="agent_5701m9387njgem0tdrtjbxfdqjed" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:100%">
+        <div id="voicePanel" class="hidden actions">
+          <button type="button" class="btn" id="voiceStart">Start talking</button>
+          <button type="button" class="btn quiet" id="voiceStop" disabled>Stop</button>
+          <span id="voiceStatus" role="status" class="xs muted">Not connected.</span>
+        </div>
+        <ol id="voiceLog" class="xs"></ol>
       </details>
     </section>
 
-    <div id="flow" class="hidden">
-      <section class="step" id="step1" aria-labelledby="h1"><h2 id="h1" tabindex="-1">Question</h2><div id="question"></div></section>
-      <section class="step" id="step2" aria-labelledby="h2"><h2 id="h2">What I read</h2><ul class="read" id="read"></ul></section>
-      <section class="step" id="step3" aria-labelledby="h3"><h2 id="h3">Answer</h2>
-        <div class="answer-panel">
-          <div class="answer-meta"><span id="verdictChip" class="chip"></span><span id="checkStatus" class="check" role="status" aria-live="polite"></span></div>
-          <p class="verdict" id="verdict"></p>
-          <p class="verdict-sub" id="verdictSub"></p>
-          <div class="chartbox" id="chartBox"><canvas id="chart" role="img" aria-label="Line chart of the daily bank balance for three scenarios. The same information is in the summary below the chart."></canvas></div>
-          <div class="chart-foot">
-            <div id="chartSummary"></div>
-            <button type="button" class="btn quiet" id="tableToggle" aria-expanded="false" aria-controls="chartTable">Show as table</button>
-            <div class="tablewrap hidden" id="chartTable"></div>
-          </div>
-        </div>
-        <div class="sub-block"><h3>Scenarios</h3><p class="muted xs" style="margin-bottom:8px">Select a column to show its gap on the chart.</p><div class="tablewrap" id="scenarios"></div><p class="note" id="breakEven"></p></div>
-      </section>
-      <section class="step" id="step4" aria-labelledby="h4"><h2 id="h4">What I'm not sure about</h2>
-        <p class="sub">These numbers are not in the files. They are sorted by how much they move the lowest balance on 60-day terms. Confirm each one, or change it and then confirm.</p>
-        <div id="assumptions"></div>
-        <div class="sub-block"><h3>Also worth checking</h3><ul class="other" id="other"></ul></div>
-        <div class="sub-block">
-          <details class="log" id="logBox"><summary>Decision log</summary><ol id="log" reversed></ol></details>
-          <button type="button" class="btn quiet" id="resetBtn" style="margin-top:16px">Clear all decisions</button>
-        </div>
-      </section>
-      <section class="step" id="step5" aria-labelledby="h5"><h2 id="h5">Spotted for the accountant</h2>
-        <p class="sub">Not part of the client's question, but found while reading the files.</p>
-        <div id="spotted"></div>
-      </section>
-      <section class="step" id="step6" aria-labelledby="h6"><h2 id="h6">Answer for the client</h2><div id="mayaAnswer"></div></section>
-    </div>
-
-    <section class="voice" aria-labelledby="voiceTitle">
-      <h2 id="voiceTitle">Ask by voice (optional)</h2>
-      <p class="muted xs" style="max-width:44rem">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
-        The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
-      <div class="inline-field" style="margin-top:16px"><label for="agentId">ElevenLabs agent ID</label>
-        <input type="text" id="agentId" value="agent_5701m9387njgem0tdrtjbxfdqjed" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%;text-align:left"></div>
-      <div id="voicePanel" class="hidden actions">
-        <button type="button" class="btn" id="voiceStart">Start talking</button>
-        <button type="button" class="btn quiet" id="voiceStop" disabled>Stop</button>
-        <span id="voiceStatus" role="status" class="xs muted">Not connected.</span>
-      </div>
-      <ol id="voiceLog" class="xs"></ol>
+    <section id="tab-fiona" role="tabpanel" aria-labelledby="t-fiona" hidden>
+      <h2>Review queue</h2>
+      <p id="queueSummary" class="muted"></p>
+      <div class="section"><h3>Proposed changes</h3><div id="qProposals"></div></div>
+      <div class="section"><h3>Questions</h3><div id="qQuestions"></div></div>
+      <div class="section"><h3>Spotted in the emails</h3><div id="qSpotted"></div></div>
+      <div class="section"><h3>Assumptions to confirm</h3>
+        <p class="xs muted">These numbers are not in the files. Sorted by how much they move the lowest balance on the offered terms.</p>
+        <div id="qAssumptions"></div></div>
+      <div class="section"><h3 id="mayaTitle">Answer for Maya</h3><div id="mayaAnswer"></div></div>
+      <div class="section"><h3>Other things to check</h3><ul id="other" class="xs"></ul></div>
+      <details class="section" id="howItWorks">
+        <summary>How this works and its limits</summary>
+        <ul class="xs">
+          <li><b>Read from the files</b> <span class="tag">From your files</span>: bank statements (opening balance, rent, loan, usual money in and out),
+            the offer email, supplier price lists, the current café price, bank holidays, and emails (checked for bank-detail change requests). Each figure links to the file and line it came from.</li>
+          <li><b>Assumed</b> <span class="tag assume">Assumption</span>: the price per kg for the new customer, green-coffee cost, roasting loss, other costs per kg,
+            carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. <span class="acct">Fiona</span> confirms or changes each one.</li>
+          <li><b>What this tool can't know</b>: whether the roastery can make that much coffee (capacity and staff), whether the customer will pay on time, and when VAT is really paid or reclaimed.</li>
+          <li><b>It doesn't decide anything.</b> It is a draft until <span class="acct">Fiona</span> checks it. "Publish" only posts to the Updates tab in this app; nothing is sent anywhere.</li>
+          <li><b>Your data stays on this device.</b> The demo files in data/ ship with the app and are read in the browser; a zip you open is never uploaded. Decisions are saved in this browser only.
+            Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the Public Sans font, the Chart.js chart library and, if you start a voice chat, the ElevenLabs SDK.</li>
+        </ul>
+      </details>
+      <details class="section" id="logBox"><summary>Decision log</summary><ol id="log" class="xs" reversed></ol></details>
+      <button type="button" class="btn quiet" id="resetBtn">Clear all decisions</button>
     </section>
   </main>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="t-updates" aria-controls="tab-updates" aria-selected="true">Updates</button>
+    <button type="button" role="tab" id="t-ask" aria-controls="tab-ask" aria-selected="false" tabindex="-1">Ask</button>
+    <button type="button" role="tab" id="t-fiona" aria-controls="tab-fiona" aria-selected="false" tabindex="-1"><span class="acct">Fiona</span><span class="count hidden" id="fionaCount"></span></button>
+  </nav>
 </div>
 
 <div id="scrim" hidden></div>
-<aside id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden>
-  <header><div><p id="panelKind">Source</p><h2 id="panelTitle"></h2></div><button type="button" class="btn quiet" id="panelClose">Close</button></header>
+<aside id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+  <div class="head"><div><p id="panelKind" class="xs muted"></p><h2 id="panelTitle"></h2></div>
+    <button type="button" class="btn quiet" id="panelClose">Close</button></div>
   <div id="panelBody"></div>
 </aside>
+
+<dialog id="onboard" aria-labelledby="obTitle">
+  <div data-screen="1">
+    <p class="dots">Step 1 of 3</p>
+    <h2 id="obTitle">Welcome</h2>
+    <p>Your accountant's assistant for money decisions. Keane &amp; Keith reads your files; <span class="acct">Fiona</span> checks everything before you rely on it.</p>
+    <div class="actions"><button type="button" class="btn" data-ob="2">Next</button><button type="button" class="btn quiet" data-ob="close">Skip</button></div>
+  </div>
+  <div data-screen="2" hidden>
+    <p class="dots">Step 2 of 3</p>
+    <h2>What it reads</h2>
+    <ul class="filelist" id="obFiles"><li>Reading the files…</li></ul>
+    <p><b>Read on this device. Nothing is sent anywhere.</b></p>
+    <button type="button" class="btn" data-ob="3" id="obConnect">Connect Keane &amp; Keith</button>
+    <p class="xs muted">(demo: uses your accountant's files already in the app)</p>
+    <div class="actions"><button type="button" class="btn quiet" data-ob="1">Back</button><button type="button" class="btn quiet" data-ob="close">Skip</button></div>
+  </div>
+  <div data-screen="3" hidden>
+    <p class="dots">Step 3 of 3</p>
+    <h2>How you'll hear from us</h2>
+    <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="sr">How to get updates</legend>
+      <label class="choice"><input type="radio" name="pref" value="text" checked> Text updates</label>
+      <label class="choice"><input type="radio" name="pref" value="voice"> Read updates aloud</label>
+    </fieldset>
+    <div class="actions"><button type="button" class="btn" data-ob="start">Start</button><button type="button" class="btn quiet" data-ob="2">Back</button></div>
+  </div>
+</dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
 <script src="js/config.js"></script>
 <script src="js/forecast.js"></script>
+<script src="js/timeline.js"></script>
 <script src="js/app.js"></script>
 <script type="module">
 // Official ElevenLabs JS SDK, loaded only when someone starts a voice chat, so the page works without it.
 const $ = (id) => document.getElementById(id);
 let conversation = null;
 const setStatus = (t) => { $("voiceStatus").textContent = t; };
+const asText = (r) => (typeof r === "string" ? r : JSON.stringify(r));
 $("voiceStart").addEventListener("click", async () => {
   const agentId = $("agentId").value.trim();
   if (!agentId) return;
@@ -341,17 +157,21 @@ $("voiceStart").addEventListener("click", async () => {
   try {
     await navigator.mediaDevices.getUserMedia({ audio: true });
     const { Conversation } = await import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.39.1/+esm");
+    const t = window.cashflowTools;
     conversation = await Conversation.startSession({
       agentId,
       clientTools: {
-        run_forecast: async (params) => window.runForecastTool(params),
-        get_situation: async () => window.getSituationTool(),
-        what_would_change_the_answer: async () => window.whatWouldChangeTool(),
+        run_forecast: async (p) => asText(t.run_forecast(p)),
+        get_situation: async () => asText(t.get_situation()),
+        what_would_change_the_answer: async () => asText(t.what_would_change_the_answer()),
+        run_scenario: async (p) => asText(t.run_scenario(p || {})),
+        explain_figure: async (p) => asText(t.explain_figure(p && (p.id || p.figure))),
+        latest_update: async () => asText(t.latest_update()),
+        ask_fiona: async (p) => asText(t.ask_fiona(p && p.question)),
       },
       onConnect: () => { setStatus("Connected – speak now."); $("voiceStop").disabled = false; },
       onDisconnect: () => { setStatus("Not connected."); $("voiceStart").disabled = false; $("voiceStop").disabled = true; conversation = null; },
-      onModeChange: ({ mode }) => setStatus(mode === "speaking" ? "Agent is speaking…" : "Listening…"),
-      onError: (e) => setStatus("Voice error: " + (e && e.message ? e.message : e)),
+      onError: (m) => setStatus("Voice error: " + m),
     });
   } catch (e) {
     setStatus("Could not start voice: " + (e && e.message ? e.message : e));
@@ -360,6 +180,5 @@ $("voiceStart").addEventListener("click", async () => {
 });
 $("voiceStop").addEventListener("click", async () => { if (conversation) await conversation.endSession(); });
 </script>
-<footer class="xs muted" style="text-align:center;padding:24px">Keane &amp; Keith synthetic data, Alfrd (CC BY 4.0)</footer>
 </body>
 </html>

@@ -59,6 +59,22 @@
     throw new Error("Unsupported zip compression in " + entry.name);
   };
 
+  // A "source" is any set of named files: the zip, or files fetched from data/ (F.urlSource).
+  F.zipSource = function (buf) {
+    const z = F.readZip(buf);
+    return { names: Object.keys(z), has: (n) => !!z[n], bytes: (n) => F.zipBytes(buf, z[n]) };
+  };
+  F.urlSource = async function (base) {
+    const list = await (await fetch(base + "manifest.json", { cache: "no-cache" })).json();
+    const files = {};
+    await Promise.all(list.map(async (n) => {
+      const r = await fetch(base + n.split("/").map(encodeURIComponent).join("/"));
+      if (!r.ok) throw new Error("Could not load " + n);
+      files[n] = new Uint8Array(await r.arrayBuffer());
+    }));
+    return { names: Object.keys(files), has: (n) => n in files, bytes: async (n) => files[n] };
+  };
+
   // ---------- Bank CSV (Format A, Windows-1252) ----------
   F.parseBankCsv = function (text, file) {
     const lines = text.split(/\r?\n/);
@@ -316,29 +332,12 @@
     return cfg;
   };
 
-  // A file source is { names: [...], has(name), bytes(name) -> Uint8Array }: either the pack zip, or files served next to the page.
-  F.zipSource = function (buf) {
-    const z = F.readZip(buf);
-    return { names: Object.keys(z), has: (n) => !!z[n], bytes: (n) => F.zipBytes(buf, z[n]) };
-  };
-  F.urlSource = async function (base) {
-    const list = await (await fetch(base + "manifest.json", { cache: "no-cache" })).json();
-    const files = {};
-    await Promise.all(list.map(async (n) => {
-      const r = await fetch(base + n.split("/").map(encodeURIComponent).join("/"));
-      if (!r.ok) throw new Error("Could not load " + n);
-      files[n] = new Uint8Array(await r.arrayBuffer());
-    }));
-    return { names: Object.keys(files), has: (n) => n in files, bytes: async (n) => files[n] };
-  };
-
-  F.loadPack = async function (input, client) {
+  F.loadPack = async function (buf, client) {
     const cfg = F.config(client);
     const P = cfg.paths;
-    const fsrc = input instanceof ArrayBuffer ? F.zipSource(input) : input;
-    const names = fsrc.names;
-    const z = Object.fromEntries(names.map((n) => [n, true]));
-    const text = async (n, enc = "utf-8") => new TextDecoder(enc).decode(await fsrc.bytes(n));
+    const S = buf instanceof ArrayBuffer ? F.zipSource(buf) : buf;
+    const names = S.names;
+    const text = async (n, enc = "utf-8") => new TextDecoder(enc).decode(await S.bytes(n));
     const pick = (re) => names.filter((n) => re.test(n)).sort();
     const need = (re, what) => { const p = pick(re); if (!p.length) throw new Error(`Could not find ${what} in the zip`); return p; };
 
@@ -351,21 +350,22 @@
     const lastRow = bankRows[bankRows.length - 1];
 
     // Profile, offer email, price lists, invoices, bank holidays
-    if (!z[P.profile]) throw new Error(`Could not find ${P.profile} in the zip`);
+    if (!S.has(P.profile)) throw new Error(`Could not find ${P.profile} in the zip`);
     const profileFile = P.profile;
     const profile = F.parseProfile(await text(profileFile), profileFile);
     const emailFile = need(P.offerEmail, `the ${cfg.buyer} email`)[0];
     const offer = F.parseOfferEmail(await text(emailFile), emailFile);
+    const offerMeta = F.parseEml(await text(emailFile), emailFile);
 
     const priceFiles = need(P.priceLists, "the price lists");
     const greenFile = priceFiles.find((n) => cfg.green.file.test(n));
     const packFile = priceFiles.find((n) => cfg.packaging.file.test(n));
     if (!greenFile || !packFile) throw new Error("Could not find both price lists (green coffee and packaging) in the zip");
-    const green = F.parsePriceList(await F.pdfTextItems(await fsrc.bytes(greenFile)), greenFile, cfg.green.code);
-    const packaging = F.parsePriceList(await F.pdfTextItems(await fsrc.bytes(packFile)), packFile, cfg.packaging.code);
+    const green = F.parsePriceList(await F.pdfTextItems(await S.bytes(greenFile)), greenFile, cfg.green.code);
+    const packaging = F.parsePriceList(await F.pdfTextItems(await S.bytes(packFile)), packFile, cfg.packaging.code);
 
     const invoices = [];
-    for (const f of pick(P.salesInvoices)) invoices.push({ file: f, items: await F.pdfTextItems(await fsrc.bytes(f)) });
+    for (const f of pick(P.salesInvoices)) invoices.push({ file: f, items: await F.pdfTextItems(await S.bytes(f)) });
     const archRivalPrice = F.findInvoicePrice(invoices, cfg.productInvoiceLine);
 
     const emails = [];
@@ -373,7 +373,7 @@
     const spotted = F.findLookalikeBankChanges(emails);
 
     let holidays = new Set(), holidaySource = null;
-    if (P.bankHolidays && z[P.bankHolidays]) {
+    if (P.bankHolidays && S.has(P.bankHolidays)) {
       const j = JSON.parse(await text(P.bankHolidays));
       holidays = new Set(j[cfg.holidayRegion].events.map((e) => e.date));
       holidaySource = src(P.bankHolidays, `${cfg.holidayRegion} events`);
@@ -390,7 +390,7 @@
 
     return {
       client: cfg.id, config: cfg, files: { profile: profileFile, offer: emailFile, green: greenFile, packaging: packFile, invoices: invoices.map((i) => i.file), emails: emails.map((e) => e.file) },
-      spotted, bankFiles, bankRows, monthEnds, holidays, holidaySource, profile, offer, green, packaging, archRivalPrice,
+      spotted, offerMeta, bankFiles, bankRows, monthEnds, holidays, holidaySource, profile, offer, green, packaging, archRivalPrice,
       rentRows, loanRows,
       opening: { value: lastRow.balance, date: lastRow.date, source: src(lastRow.file, `${lastRow.line}`, "Balance after the last transaction") },
       baseline: {
