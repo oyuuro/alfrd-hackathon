@@ -7,7 +7,7 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
 - **Route:** Advise
 - **Client:** Larkhall Coffee Roasters (Maya), checked by her accountant Fiona
 - **Level reached:** Level 1 (one question answered, numbers traced to file and line, assumptions stated, honest limits).
-  Level 2 (voice what-ifs) is built but has not been tried with a live ElevenLabs agent yet.
+  Level 2 (voice what-ifs) is built and wired to an ElevenLabs agent, but it did not work reliably in our final tests, so it is not shown in the demo video.
 - **What it does:** a phone-style "Cashflow Check" app. Maya gets a live **Updates** timeline answering *"Can I afford
   the Steamline deal before they pay me?"*, can **Ask** follow-ups, and Fiona works through a **review queue**. Everything
   stays marked **Draft – not checked by Fiona** until Fiona approves every assumption. It also flags a suspicious
@@ -16,8 +16,9 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
   price per kg, green-coffee cost, roasting loss, other costs, carton size, buying and invoicing timing, usual weekly sales
   and costs) are yellow *assumption* boxes. Nothing is sent or decided automatically; Fiona's decisions are saved in the
   browser only (localStorage).
+- **Demo video:** _[Loom / YouTube link]_
 - **How Devin was used:** Devin wrote and tested the forecast, the Fiona check, the voice tool and this README from our
-  plain-English instructions, committing after each step and opening the pull request.
+  plain-English instructions, committing after each step and opening the pull request. Claude Code did the final visual design pass.
 - **Credit:** Keane & Keith synthetic data, Alfrd
 - **Next:** an Open Banking feed, not built yet. Another client can be added in `js/config.js`.
 
@@ -48,7 +49,7 @@ Our entry for the Alfrd x Cognition hackathon (Agents in the Middle).
   gets the same functions as the Ask tab, all from `window.cashflowTools`: `run_scenario`, `explain_figure`,
   `latest_update`, `ask_fiona`, `run_forecast`, `get_situation` and `what_would_change_the_answer`. Every voice tool call
   is written to the tool log under the voice panel.
-- The look is deliberately plain. All styles are in `css/app.css`, with colours and sizes as variables.
+- Visual design: a clean, mobile-first fintech look (Inter, card layout, one accent colour, tabular numbers, motion only on user actions, respects reduced motion). All styles are in `css/app.css`, with colours and sizes as variables.
 - Client-specific settings are in `js/config.js`, the calculations in `js/forecast.js` (unchanged), the timeline rules in
   `js/timeline.js` and the app in `js/app.js`.
 - `test.html` checks that switching 60 to 30 days moves only Steamline's payments (on sample numbers, the files in `data/` and,
