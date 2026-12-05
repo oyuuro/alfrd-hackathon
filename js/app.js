@@ -308,6 +308,7 @@
 
   // ---------- 3. Answer ----------
   const gap = (low) => Math.max(0, A.buffer - low);
+  const relPay = (low, first) => { const n = F.daysBetween(low, first); return n > 0 ? `${n} day${n > 1 ? "s" : ""} before` : n < 0 ? `${-n} day${n < -1 ? "s" : ""} after` : "on the day of"; };
   function lowCalc(x) {
     const w = x.r.lowest;
     const rows = w.items.map((e) => `<tr><td>${day(e.date)}</td><td>${esc(e.label)}</td><td class="n">${money(e.amount)}</td><td>${srcAny(e.source)}</td></tr>`).join("");
@@ -330,7 +331,7 @@
       : `On ${d30.termsDays}-day terms the balance stays above ${money(A.buffer)} (lowest ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}).`;
     $("verdict").innerHTML = short > 0
       ? `<div class="verdict bad"><span class="icon" aria-hidden="true">&#10005;</span><div><h3>No – not without extra cash on ${terms}-day terms</h3>
-        <p>On these numbers ${esc(cfg.owner)} would be about <b>${money(short)}</b> short on <b>${longDay(d60.r.lowest.lowDate)}</b>, ${F.daysBetween(d60.r.lowest.lowDate, d60.r.firstReceipt)} days before ${esc(cfg.buyer)}'s first payment on ${longDay(d60.r.firstReceipt)}. ${alt}</p>${draft}</div></div>`
+        <p>On these numbers ${esc(cfg.owner)} would be about <b>${money(short)}</b> short on <b>${longDay(d60.r.lowest.lowDate)}</b>, ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${esc(cfg.buyer)}'s first payment on ${longDay(d60.r.firstReceipt)}. ${alt}</p>${draft}</div></div>`
       : `<div class="verdict good"><span class="icon" aria-hidden="true">&#10003;</span><div><h3>Yes – affordable on ${terms}-day terms</h3>
         <p>On these numbers the balance stays at or above ${money(A.buffer)}. The lowest point is ${money(d60.r.lowest.low)} on ${longDay(d60.r.lowest.lowDate)}. ${alt}</p>${draft}</div></div>`;
   }
@@ -550,7 +551,7 @@
     const s60 = gap(d60.r.lowest.low), s30 = gap(d30.r.lowest.low), sS = gap(sm.low.bal);
     const p1 = `Hi ${who}, ${cfg.accountant} has checked the numbers for the ${buyer} offer.`;
     const p2 = s60 > 0
-      ? `If you accept ${o.termsDays.value}-day terms, your bank balance would drop to about ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)}, ${F.daysBetween(d60.r.lowest.lowDate, d60.r.firstReceipt)} days before ${buyer}'s first payment on ${day(d60.r.firstReceipt)}, so you would need about ${money(s60)} of extra cash, such as an overdraft, to cover the gap.`
+      ? `If you accept ${o.termsDays.value}-day terms, your bank balance would drop to about ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)}, ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${buyer}'s first payment on ${day(d60.r.firstReceipt)}, so you would need about ${money(s60)} of extra cash, such as an overdraft, to cover the gap.`
       : `If you accept ${o.termsDays.value}-day terms, your balance stays above ${money(A.buffer)}; the lowest point is about ${money(d60.r.lowest.low)} on ${day(d60.r.lowest.lowDate)}.`;
     const p3 = `If ${buyer} agree to pay in ${d30.termsDays} days, your lowest balance would be about ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}${s30 > 0 ? `, still about ${money(s30)} short` : ""}.`;
     const p4 = `Starting with a smaller first month of ${kg.toLocaleString("en-GB")} kg (on ${o.termsDays.value}-day terms), your lowest balance would be about ${money(sm.low.bal)} on ${day(sm.low.date)}${sS > 0 ? `, about ${money(sS)} short` : ""}.`;
