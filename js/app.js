@@ -12,7 +12,7 @@
   let pack, cfg, zipBuf, zipEntries, state, A = {}, results, inp, chart;
   const fileCache = {};
 
-  // ---------- Source badges and the side panel ----------
+  // ---------- Source links and the side panel ----------
   const REG = [];
   const reg = (item) => (REG.push(item), REG.length - 1);
   const shortLoc = (line) => { const s = String(line || ""); return /^\d/.test(s) ? (/[–-]/.test(s) ? "lines " : "line ") + s : s.replace(/^text item/, "item"); };
@@ -20,11 +20,17 @@
     if (!source) return "";
     const name = String(source.file).split("/").pop();
     const loc = shortLoc(source.line);
-    return `<button type="button" class="badge" data-src="${reg({ type: "file", source })}" aria-label="Source: ${esc(name)} ${esc(loc)}. Opens the original text.">${esc(name)}${loc ? " · " + esc(loc) : ""}</button>`;
+    return `<button type="button" class="src" data-src="${reg({ type: "file", source })}" aria-label="Source: ${esc(name)} ${esc(loc)}. Opens the original text.">${esc(name)}${loc ? ", " + esc(loc) : ""}</button>`;
   }
-  const calcBadge = (title, html) => `<button type="button" class="badge calc" data-src="${reg({ type: "calc", title, html })}" aria-label="Calculated: ${esc(title)}. Opens how it was worked out.">&#8721; Calculated</button>`;
-  const assumeBadge = '<span class="badge assume">&#9888; Assumption</span>';
-  const srcAny = (s) => !s ? "" : s === "assumption" ? assumeBadge : s === "calc" ? '<span class="badge calc">&#8721; Calculated</span>' : badge(s);
+  const calcBadge = (title, html) => `<button type="button" class="src calc" data-src="${reg({ type: "calc", title, html })}" aria-label="How this was worked out: ${esc(title)}">how it's worked out</button>`;
+  const assumeBadge = '<span class="tag">Assumption</span>';
+  const srcAny = (s) => !s ? "" : s === "assumption" ? assumeBadge : s === "calc" ? '<span class="tag plain">Calculated</span>' : badge(s);
+  const ICON = {
+    check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    alert: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5v4.5M8 11.2v.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    draft: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.4"/></svg>',
+  };
+  let selected = "t60";
 
   let lastFocus = null;
   async function openPanel(item) {
@@ -32,7 +38,7 @@
     if (item.type === "file") {
       const s = item.source;
       $("panelTitle").textContent = s.file;
-      $("panelBody").innerHTML = `<p class="small muted">${esc(shortLoc(s.line))}</p><div id="fileView">Reading…</div>`;
+      $("panelBody").innerHTML = `<p class="xs muted">${esc(shortLoc(s.line))}</p><div id="fileView">Reading…</div>`;
       $("fileView").innerHTML = await fileView(s);
     } else {
       $("panelTitle").textContent = item.title;
@@ -64,8 +70,8 @@
 
   async function fileView(s) {
     const entry = zipEntries[s.file];
-    const note = s.note ? `<p class="small"><b>What was taken:</b> <span class="quote">${esc(s.note)}</span></p>` : "";
-    if (!entry) return `${note}<p class="small muted">This figure combines several files (${esc(s.file)}).</p>`;
+    const note = s.note ? `<p class="xs"><b>What was taken:</b> <span class="quote">${esc(s.note)}</span></p>` : "";
+    if (!entry) return `${note}<p class="xs muted">This figure combines several files (${esc(s.file)}).</p>`;
     const m = String(s.line || "").match(/(\d+)(?:\s*[–-]\s*(\d+))?/);
     const [a, b] = m ? [+m[1], +(m[2] || m[1])] : [0, 0];
     let rows, label;
@@ -80,7 +86,7 @@
     const from = a ? Math.max(1, a - 3) : 1, to = a ? Math.min(rows.length, b + 3) : Math.min(rows.length, 8);
     let out = "";
     for (let i = from; i <= to; i++) out += `<span class="l${i >= a && i <= b ? " hit" : ""}"><span class="ln">${i}</span>${esc(rows[i - 1])}</span>`;
-    return `${note}<p class="small muted">${label}</p><pre class="file">${out}</pre>`;
+    return `${note}<p class="xs muted">${label}</p><pre class="file">${out}</pre>`;
   }
 
   // ---------- Saved decisions (this browser only) ----------
@@ -220,7 +226,7 @@
       for (const d of defs()) A[d.key] = typeof state.values[d.key] === "number" ? state.values[d.key] : d.def;
       renderStatic();
       recalc();
-      $("flow").classList.remove("hidden");
+      $("flow").classList.remove("hidden"); document.body.classList.add("loaded"); observeSteps();
       $("loadStatus").textContent = `Read ${pack.bankRows.length} bank lines, ${pack.files.emails.length} emails, 2 price lists, ${pack.files.invoices.length} sales invoices and the profile.`;
       $("h1").focus();
     } catch (err) {
@@ -230,123 +236,147 @@
   });
 
   function renderStatic() {
-    $("clientName").textContent = "· " + cfg.business;
-    $("introTitle").textContent = `Can ${cfg.owner} afford it? A guided cashflow check`;
+    $("clientName").textContent = "Client: " + cfg.business;
+    $("introTitle").textContent = `Can ${cfg.owner} afford it?`;
     document.querySelector(".lead").textContent = `For ${cfg.accountant}: open ${cfg.owner}'s files, check what was found, confirm the assumptions, then copy a checked answer for ${cfg.owner}.`;
-    $("h1").innerHTML = `<span class="num">1</span> Question from ${esc(cfg.owner)}`;
-    $("h5").innerHTML = `<span class="num">5</span> Spotted for ${esc(cfg.accountant)}`;
-    $("h6").innerHTML = `<span class="num">6</span> Answer for ${esc(cfg.owner)}`;
+    $("h1").textContent = `Question from ${cfg.owner}`;
+    $("h5").textContent = `Spotted for ${cfg.accountant}`;
+    $("h6").textContent = `Answer for ${cfg.owner}`;
+    $("railMaya").textContent = `Answer for ${cfg.owner}`;
     renderQuestion(); renderRead(); renderSpotted(); renderOther(); renderLog();
   }
 
   function recalc() {
     inp = F.makeInputs(pack, A);
-    results = SCEN().map((s) => ({ ...s, r: F.forecast(inp, s), series: daily(inp, F.buildEvents(inp, s)) }));
-    renderStatus(); renderVerdict(); renderCards(); renderChart(); renderAssumptions(); renderMaya();
+    results = SCEN().map((s) => ({ ...s, r: F.forecast(inp, s), events: F.buildEvents(inp, s) }));
+    results.forEach((x) => { x.series = daily(inp, x.events); });
+    renderStatus(); renderVerdict(); renderScenarios(); renderChart(); renderAssumptions(); renderMaya();
+  }
+
+  // Highlight the step in view (rail on desktop, stepper on mobile)
+  let observer = null;
+  function observeSteps() {
+    if (observer || !("IntersectionObserver" in window)) return;
+    const links = [...document.querySelectorAll(".rail a")];
+    const mark = (id) => links.forEach((a) => (a.dataset.step === id ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
+    observer = new IntersectionObserver((entries) => { entries.forEach((e) => { if (e.isIntersecting) mark(e.target.id); }); }, { rootMargin: "-30% 0px -60% 0px" });
+    document.querySelectorAll("section.step").forEach((s) => observer.observe(s));
+    mark("step1");
   }
 
   // ---------- 1. Question ----------
   function renderQuestion() {
     const o = pack.offer, kgWeek = (o.kgPerMonth.value * 12) / 52;
     const fixed = /12-month/i.test(o.termsDays.source.note) && /fixed/i.test(o.termsDays.source.note);
-    $("question").innerHTML = `<div class="card">
-      <p class="eyebrow">Forwarded by ${esc(cfg.owner)} on ${day(o.sentOn.value)} ${badge(o.sentOn.source)}</p>
-      <blockquote class="maya">“${esc(o.comment ? o.comment.value : "")}” ${o.comment ? badge(o.comment.source) : ""}</blockquote>
-      <p style="margin:0">${esc(cfg.owner)} forwarded an offer from ${esc(o.originalFrom ? o.originalFrom.value : cfg.buyer)} ${o.originalFrom ? badge(o.originalFrom.source) : ""}.
-      What ${esc(cfg.owner)} needs to know: <b>can the business afford to take the ${esc(cfg.buyer)} deal before ${esc(cfg.buyer)} pays?</b></p>
+    $("question").innerHTML = `
+      <p class="quote-maya"><q>${esc(o.comment ? o.comment.value : "")}</q>${o.comment ? badge(o.comment.source) : ""}</p>
+      <p class="muted" style="max-width:44rem">Forwarded by ${esc(cfg.owner)} on <span class="tnum">${day(o.sentOn.value)}</span>${badge(o.sentOn.source)}, with an offer from ${esc(o.originalFrom ? o.originalFrom.value : cfg.buyer)}${o.originalFrom ? badge(o.originalFrom.source) : ""}.
+        What ${esc(cfg.owner)} needs to know: <b style="color:var(--ink)">can the business afford to take the ${esc(cfg.buyer)} deal before ${esc(cfg.buyer)} pays?</b></p>
       <dl class="terms">
-        <dt>Volume</dt><dd>about ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month ${badge(o.kgPerMonth.source)} <span class="muted small">(about ${Math.round(kgWeek)} kg a week ${calcBadge("Kilos per week", `<p>${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month × 12 months ÷ 52 weeks = <b>${kgWeek.toFixed(1)} kg a week</b>.</p><p>${badge(o.kgPerMonth.source)}</p>`)})</span></dd>
-        <dt>Deliveries</dt><dd>weekly from ${longDay(o.startDate.value)} ${badge(o.startDate.source)}</dd>
-        <dt>Payment</dt><dd>${o.termsDays.value} days from invoice ${badge(o.termsDays.source)}</dd>
-        ${fixed ? `<dt>Contract</dt><dd>12 months, one price fixed for the year ${badge(o.termsDays.source)}</dd>` : ""}
-        ${o.cafes ? `<dt>Customer</dt><dd>${o.cafes.value} cafés ${badge(o.cafes.source)}</dd>` : ""}
-        ${o.replyBy ? `<dt>Reply needed by</dt><dd>${longDay(o.replyBy.value)} ${badge(o.replyBy.source)}</dd>` : ""}
-      </dl></div>`;
+        <dt>Volume</dt><dd class="tnum">About ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month${badge(o.kgPerMonth.source)} <span class="muted xs" style="font-weight:400">(about ${Math.round(kgWeek)} kg a week,${calcBadge("Kilos per week", `<p>${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month × 12 months ÷ 52 weeks = <b>${kgWeek.toFixed(1)} kg a week</b>.</p><p>${badge(o.kgPerMonth.source)}</p>`)})</span></dd>
+        <dt>Deliveries</dt><dd class="tnum">Weekly from ${longDay(o.startDate.value)}${badge(o.startDate.source)}</dd>
+        <dt>Payment</dt><dd class="tnum">${o.termsDays.value} days from invoice${badge(o.termsDays.source)}</dd>
+        ${fixed ? `<dt>Contract</dt><dd>12 months, one price fixed for the year${badge(o.termsDays.source)}</dd>` : ""}
+        ${o.cafes ? `<dt>Customer</dt><dd class="tnum">${o.cafes.value} cafés${badge(o.cafes.source)}</dd>` : ""}
+        ${o.replyBy ? `<dt>Reply needed by</dt><dd class="tnum">${longDay(o.replyBy.value)}${badge(o.replyBy.source)}</dd>` : ""}
+      </dl>`;
   }
 
   // ---------- 2. What I read ----------
   function renderRead() {
     const p = pack.profile, bag = F.packagingRow(pack, cfg.packaging.bag), carton = F.packagingRow(pack, cfg.packaging.carton);
-    const item = (t) => `<span class="item">${t}</span>`;
+    const item = (t) => `<span class="item tnum">${t}</span>`;
     const rows = [
-      [`Bank statements: ${pack.bankFiles.map((f) => f.split("/").pop()).join(", ")}`,
-        item(`Opening balance ${money(pack.opening.value)} on ${day(pack.opening.date)} ${badge(pack.opening.source)}`) +
-        pack.monthEnds.map((m) => item(`${day(m.date)}: ${money(m.balance)} ${badge(m.source)}`)).join("") +
-        item(`Rent paid ${pack.rentRows.length}× ${pack.rentRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
-        item(`Loan paid ${pack.loanRows.length}× ${pack.loanRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
-        item(`Weekly averages: ${money(pack.baseline.weeklyIn.value)} in, ${money(pack.baseline.weeklyOut.value)} out ${calcBadge("Weekly averages", `<p>All money in, and all money out except rent and loan, across every bank statement, divided by ${pack.baseline.weeks.toFixed(1)} weeks.</p><p>Money in: <b>${money(pack.baseline.weeklyIn.value)}</b> a week. Money out: <b>${money(pack.baseline.weeklyOut.value)}</b> a week.</p><p class="small muted">${esc(pack.baseline.weeklyIn.source.note)}</p>`)}`)],
+      [`Bank statements (${pack.bankFiles.length} CSV files)`,
+        item(`Opening balance ${money(pack.opening.value)} on ${day(pack.opening.date)}${badge(pack.opening.source)}`) +
+        pack.monthEnds.map((m) => item(`${day(m.date)}: ${money(m.balance)}${badge(m.source)}`)).join("") +
+        item(`Rent paid ${pack.rentRows.length} times${pack.rentRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
+        item(`Loan paid ${pack.loanRows.length} times${pack.loanRows.map((r) => badge({ file: r.file, line: `${r.line}`, note: r.desc })).join("")}`) +
+        item(`Weekly averages ${money(pack.baseline.weeklyIn.value)} in, ${money(pack.baseline.weeklyOut.value)} out${calcBadge("Weekly averages", `<p>All money in, and all money out except rent and loan, across every bank statement, divided by ${pack.baseline.weeks.toFixed(1)} weeks.</p><p>Money in: <b>${money(pack.baseline.weeklyIn.value)}</b> a week. Money out: <b>${money(pack.baseline.weeklyOut.value)}</b> a week.</p><p class="muted xs">${esc(pack.baseline.weeklyIn.source.note)}</p>`)}`)],
       [pack.files.profile.split("/").pop(),
-        item(`Rent ${money(p.rent.value)} on the ${p.rent.day}${p.rent.day === 1 ? "st" : "th"} ${badge(p.rent.source)}`) +
-        item(`Loan ${money(p.loan.value)} on the ${p.loan.day}th ${badge(p.loan.source)}`) +
-        item(`Supplier terms ${p.supplierTermsDays.value} days ${badge(p.supplierTermsDays.source)}`)],
-      [`${cfg.buyer} email: ${pack.files.offer.split("/").pop()}`, item(`The offer terms in step 1 ${badge(pack.offer.kgPerMonth.source)}`)],
-      [`Green coffee price list: ${pack.files.green.split("/").pop()}`,
-        pack.green.rows.map((r) => item(`${esc(r.code)} ${F.money(r.price)}/kg ${badge(r.source)}`)).join("") +
-        (pack.green.validTo ? item(`Valid until ${day(pack.green.validTo.value)} ${badge(pack.green.validTo.source)}`) : "")],
-      [`Packaging price list: ${pack.files.packaging.split("/").pop()}`,
-        item(`1 kg bags ${money(bag.price)} per 1,000 ${badge(bag.source)}`) + item(`Cartons ${money(carton.price)} per 100 ${badge(carton.source)}`) +
-        (pack.packaging.vatPct ? item(`VAT ${pack.packaging.vatPct.value}% ${badge(pack.packaging.vatPct.source)}`) : "") +
-        (pack.packaging.termsDays ? item(`Terms ${pack.packaging.termsDays.value} days ${badge(pack.packaging.termsDays.source)}`) : "")],
+        item(`Rent ${money(p.rent.value)} on the ${p.rent.day}${p.rent.day === 1 ? "st" : "th"}${badge(p.rent.source)}`) +
+        item(`Loan ${money(p.loan.value)} on the ${p.loan.day}th${badge(p.loan.source)}`) +
+        item(`Supplier terms ${p.supplierTermsDays.value} days${badge(p.supplierTermsDays.source)}`)],
+      [`${cfg.buyer} email`, item(`The offer terms in step 1${badge(pack.offer.kgPerMonth.source)}`)],
+      [`Green coffee price list`,
+        pack.green.rows.map((r) => item(`${esc(r.code)} ${F.money(r.price)}/kg${badge(r.source)}`)).join("") +
+        (pack.green.validTo ? item(`Valid until ${day(pack.green.validTo.value)}${badge(pack.green.validTo.source)}`) : "")],
+      [`Packaging price list`,
+        item(`1 kg bags ${money(bag.price)} per 1,000${badge(bag.source)}`) + item(`Cartons ${money(carton.price)} per 100${badge(carton.source)}`) +
+        (pack.packaging.vatPct ? item(`VAT ${pack.packaging.vatPct.value}%${badge(pack.packaging.vatPct.source)}`) : "") +
+        (pack.packaging.termsDays ? item(`Terms ${pack.packaging.termsDays.value} days${badge(pack.packaging.termsDays.source)}`) : "")],
     ];
-    if (pack.archRivalPrice) rows.push([`Sales invoice ${pack.archRivalPrice.source.file.split("/").pop()}`, item(`${esc(cfg.product)} at ${F.money(pack.archRivalPrice.value)}/kg (latest café price of ${pack.files.invoices.length} invoices checked) ${badge(pack.archRivalPrice.source)}`)]);
-    if (pack.holidaySource) rows.push(["Bank holidays", item(`Rent and loan move to the next working day ${badge(pack.holidaySource)}`)]);
-    rows.push([`${pack.files.emails.length} emails in ${cfg.business}'s email folder`, item("Checked for requests to change bank details (step 5)")]);
-    $("read").innerHTML = rows.map(([t, what]) => `<li><span class="tick" aria-hidden="true">&#10003;</span><div><b>${esc(t)}</b> <span class="small muted">read</span><div class="what">${what}</div></div></li>`).join("");
+    if (pack.archRivalPrice) rows.push([`Sales invoice ${pack.archRivalPrice.source.file.split("/").pop()}`, item(`${esc(cfg.product)} at ${F.money(pack.archRivalPrice.value)}/kg, the latest café price of ${pack.files.invoices.length} invoices checked${badge(pack.archRivalPrice.source)}`)]);
+    if (pack.holidaySource) rows.push(["Bank holidays", item(`Rent and loan move to the next working day${badge(pack.holidaySource)}`)]);
+    rows.push([`${pack.files.emails.length} emails`, item("Checked for requests to change bank details (step 5)")]);
+    $("read").innerHTML = rows.map(([t, what]) => `<li><div class="file">${esc(t)}</div><div class="what">${what}</div></li>`).join("");
   }
 
-  // ---------- Header status ----------
+  // ---------- Check status (in the answer panel) ----------
   function renderStatus() {
     const ds = defs(), n = ds.filter(isConfirmed).length, el = $("checkStatus");
-    el.classList.remove("hidden");
     if (n === ds.length) {
-      const last = ds.map((d) => state.confirmed[d.key].t).sort().pop();
-      el.className = "status checked"; el.innerHTML = `&#10003; Checked by ${esc(cfg.accountant)} at ${esc(time(last))}`;
+      const last = ds.map((d) => state.confirmed[d.key].t).sort().pop(), dt = new Date(last);
+      const when = dt.toDateString() === new Date().toDateString() ? dt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : time(last);
+      el.className = "check ok"; el.innerHTML = `${ICON.check} Checked by ${esc(cfg.accountant)} at ${esc(when)}`;
     } else {
-      el.className = "status draft"; el.innerHTML = `&#9998; Draft – not checked by ${esc(cfg.accountant)} (${n} of ${ds.length} confirmed)`;
+      el.className = "check draft"; el.innerHTML = `${ICON.draft} Draft – not checked by ${esc(cfg.accountant)} (${n} of ${ds.length} confirmed)`;
     }
   }
 
   // ---------- 3. Answer ----------
   const gap = (low) => Math.max(0, A.buffer - low);
   const relPay = (low, first) => { const n = F.daysBetween(low, first); return n > 0 ? `${n} day${n > 1 ? "s" : ""} before` : n < 0 ? `${-n} day${n < -1 ? "s" : ""} after` : "on the day of"; };
+  const dayLong = (s) => F.toDate(s).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const short = (x) => (x.deal ? `${x.termsDays} days` : "No deal");
   function lowCalc(x) {
     const w = x.r.lowest;
-    const rows = w.items.map((e) => `<tr><td>${day(e.date)}</td><td>${esc(e.label)}</td><td class="n">${money(e.amount)}</td><td>${srcAny(e.source)}</td></tr>`).join("");
-    return calcBadge(`${x.name}: lowest balance`, `<p>Start: ${money(inp.openingBalance)} in the bank on ${day(pack.opening.date)} ${badge(pack.opening.source)}.</p>
+    const rows = w.items.map((e) => `<tr><td class="tnum">${day(e.date)}</td><td>${esc(e.label)}</td><td class="n">${money(e.amount)}</td><td>${srcAny(e.source)}</td></tr>`).join("");
+    return calcBadge(`${x.name}: lowest balance`, `<p>Start: ${money(inp.openingBalance)} in the bank on ${day(pack.opening.date)}${badge(pack.opening.source)}.</p>
       <p>Every payment in and out is added day by day. The balance is lowest at the end of <b>${longDay(w.lowDate)}</b>: <b>${money(w.low)}</b>.</p>
       <p>Payments in that week:</p><div class="tablewrap"><table><tr><th>Date</th><th>What</th><th class="n">Amount</th><th>Source</th></tr>${rows}</table></div>`);
   }
   function firstCalc(x) {
     const o = pack.offer;
-    return calcBadge(`${x.name}: first ${cfg.buyer} payment`, `<p>First delivery ${longDay(o.startDate.value)} ${badge(o.startDate.source)}</p>
+    return calcBadge(`${x.name}: first ${cfg.buyer} payment`, `<p>First delivery ${longDay(o.startDate.value)}${badge(o.startDate.source)}</p>
       <p>+ ${A.invoiceDelayDays} days until the invoice ${assumeBadge}</p>
-      <p>+ ${x.termsDays} days to pay ${x.termsDays === o.termsDays.value ? badge(o.termsDays.source) : `<span class="badge">option being tested</span>`}</p>
+      <p>+ ${x.termsDays} days to pay ${x.termsDays === o.termsDays.value ? badge(o.termsDays.source) : '<span class="tag plain">option being tested</span>'}</p>
       <p>= <b>${longDay(x.r.firstReceipt)}</b></p>`);
   }
   function renderVerdict() {
-    const [, d60, d30] = results, terms = pack.offer.termsDays.value, short = gap(d60.r.lowest.low);
-    const draft = allConfirmed() ? "" : `<p class="small"><b>Draft:</b> ${esc(cfg.accountant)} has not confirmed every assumption in step 4 yet.</p>`;
+    const [, d60, d30] = results, terms = pack.offer.termsDays.value, s60 = gap(d60.r.lowest.low);
+    $("verdictChip").className = "chip " + (s60 > 0 ? "bad" : "good");
+    $("verdictChip").innerHTML = s60 > 0 ? `${ICON.alert} Shortfall` : `${ICON.check} Stays above ${money(A.buffer)}`;
+    $("verdict").innerHTML = s60 > 0
+      ? `Not on ${terms}-day terms. ${esc(cfg.owner)} would be <span class="tnum">${money(s60)}</span> short on <span class="tnum">${dayLong(d60.r.lowest.lowDate)}</span>.`
+      : `Yes, on ${terms}-day terms. ${esc(cfg.owner)}'s balance stays above <span class="tnum">${money(A.buffer)}</span>.`;
     const alt = gap(d30.r.lowest.low) > 0
-      ? `On ${d30.termsDays}-day terms ${esc(cfg.owner)} would still be about <b>${money(gap(d30.r.lowest.low))}</b> short.`
-      : `On ${d30.termsDays}-day terms the balance stays above ${money(A.buffer)} (lowest ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}).`;
-    $("verdict").innerHTML = short > 0
-      ? `<div class="verdict bad"><span class="icon" aria-hidden="true">&#10005;</span><div><h3>No – not without extra cash on ${terms}-day terms</h3>
-        <p>On these numbers ${esc(cfg.owner)} would be about <b>${money(short)}</b> short on <b>${longDay(d60.r.lowest.lowDate)}</b>, ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${esc(cfg.buyer)}'s first payment on ${longDay(d60.r.firstReceipt)}. ${alt}</p>${draft}</div></div>`
-      : `<div class="verdict good"><span class="icon" aria-hidden="true">&#10003;</span><div><h3>Yes – affordable on ${terms}-day terms</h3>
-        <p>On these numbers the balance stays at or above ${money(A.buffer)}. The lowest point is ${money(d60.r.lowest.low)} on ${longDay(d60.r.lowest.lowDate)}. ${alt}</p>${draft}</div></div>`;
+      ? `On ${d30.termsDays}-day terms ${esc(cfg.owner)} would still be about ${money(gap(d30.r.lowest.low))} short.`
+      : `On ${d30.termsDays}-day terms the balance stays above ${money(A.buffer)}: the lowest point is ${money(d30.r.lowest.low)} on ${day(d30.r.lowest.lowDate)}.`;
+    $("verdictSub").innerHTML = (s60 > 0
+      ? `The lowest point comes ${relPay(d60.r.lowest.lowDate, d60.r.firstReceipt)} ${esc(cfg.buyer)}'s first payment on ${longDay(d60.r.firstReceipt)}. `
+      : `The lowest point is ${money(d60.r.lowest.low)} on ${longDay(d60.r.lowest.lowDate)}. `) + alt;
   }
-  function renderCards() {
-    $("cards").innerHTML = results.map((x) => {
-      const low = x.r.lowest.low, ok = gap(low) === 0;
-      return `<div class="card scen"><h3>${esc(x.name)}</h3>
-        <div class="state ${ok ? "pos" : "neg"}">${ok ? "&#10003; Stays above " : "&#10005; Falls below "}${money(A.buffer)}</div>
-        <div class="small muted">Lowest balance</div>
-        <div class="big ${ok ? "" : "neg"}">${money(low)} ${lowCalc(x)}</div>
-        <div class="small">on <b>${longDay(x.r.lowest.lowDate)}</b></div>
-        <div class="small" style="margin-top:.6rem">First ${esc(cfg.buyer)} payment: <b>${x.r.firstReceipt ? longDay(x.r.firstReceipt) : "none (no deal)"}</b> ${x.r.firstReceipt ? firstCalc(x) : ""}</div>
-        ${x.key === "t60" ? `<p class="small" id="breakEven">${greenBreakEven()}</p>` : ""}</div>`;
-    }).join("");
+  function renderScenarios() {
+    const sel = (x) => (x.key === selected ? " sel" : "");
+    const cells = (f) => results.map((x) => `<td class="col anim${sel(x)}" data-col="${x.key}">${f(x)}</td>`).join("");
+    $("scenarios").innerHTML = `<table class="scen"><thead><tr><th scope="col"><span class="muted xs" style="font-weight:400">Scenario</span></th>${results.map((x) => `<th scope="col" class="anim${sel(x)}" data-col="${x.key}"><button type="button" data-select="${x.key}" aria-pressed="${x.key === selected}">${esc(short(x))}</button></th>`).join("")}</tr></thead>
+      <tbody>
+        <tr><th scope="row">Lowest balance</th>${cells((x) => `<span class="big tnum${x.r.lowest.low < A.buffer ? " neg" : ""}">${money(x.r.lowest.low)}</span>${lowCalc(x)}`)}</tr>
+        <tr><th scope="row">Date</th>${cells((x) => `<span class="tnum">${longDay(x.r.lowest.lowDate)}</span>`)}</tr>
+        <tr><th scope="row">First ${esc(cfg.buyer)} payment</th>${cells((x) => x.r.firstReceipt ? `<span class="tnum">${longDay(x.r.firstReceipt)}</span>${firstCalc(x)}` : '<span class="muted">None</span>')}</tr>
+        <tr><th scope="row">Result</th>${cells((x) => gap(x.r.lowest.low) > 0 ? `<span class="neg">Shortfall</span>` : `<span>Stays above ${money(A.buffer)}</span>`)}</tr>
+      </tbody></table>`;
+    $("breakEven").innerHTML = greenBreakEven();
   }
+  $("scenarios").addEventListener("click", (e) => {
+    if (e.target.closest("[data-src]")) return;
+    const c = e.target.closest("[data-col],[data-select]");
+    if (!c) return;
+    selected = c.dataset.select || c.dataset.col;
+    renderScenarios(); renderChart();
+    const b = document.querySelector(`[data-select="${selected}"]`); if (b && e.target.closest("[data-select]")) b.focus();
+  });
 
   // Green-coffee cost per kg at which the 60-day lowest balance first drops below £0 (higher cost = lower balance).
   function greenBreakEven() {
@@ -356,7 +386,7 @@
     if (at(hi) >= 0) return "The lowest balance on 60-day terms stays above £0 for any green-coffee cost up to £1,000 per kg.";
     for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (at(mid) < 0) hi = mid; else lo = mid; }
     const now = A.greenPricePerKg;
-    return `On 60-day terms the lowest balance drops below £0 once green coffee costs more than about <b>${F.money(lo)} per kg</b>` +
+    return `On 60-day terms the lowest balance drops below £0 once green coffee costs more than about <b class="tnum">${F.money(lo)} per kg</b>` +
       (now > lo ? ` — so at the assumed ${F.money(now)} it is already below £0.` : ` (assumed: ${F.money(now)}).`);
   }
 
@@ -364,30 +394,68 @@
     const below = series.filter((p) => p.bal < 0);
     return below.length ? { from: below[0].date, to: below[below.length - 1].date, days: below.length } : null;
   }
+  function gapOf(x) {
+    if (!x.deal || !x.r.firstReceipt) return null;
+    const firstBill = x.events.filter((e) => e.kind === "supplier-green" || e.kind === "supplier-packaging").map((e) => e.date).sort()[0];
+    return firstBill && firstBill < x.r.firstReceipt ? { from: firstBill, to: x.r.firstReceipt } : null;
+  }
   function renderChart() {
     const labels = results[0].series.map((p) => day(p.date));
     const idx = (d) => results[0].series.findIndex((p) => p.date === d);
-    const styles = { none: { c: "#8a94a6", dash: [2, 4], w: 2, look: "dotted" }, t60: { c: "#3451b2", dash: [], w: 3, look: "solid" }, t30: { c: "#3451b2", dash: [9, 5], w: 2, look: "dashed" } };
-    $("chartSummary").innerHTML = "<p><b>In words:</b></p><ul>" + results.map((x) => {
+    const terms = pack.offer.termsDays.value;
+    const look = { none: { c: "#5B6773", dash: [4, 4], w: 1.5 }, t60: { c: "#17212B", dash: [], w: 2 }, t30: { c: "#0F6B5C", dash: [], w: 2 } };
+    const selX = results.find((x) => x.key === selected) || results[1], g = gapOf(selX);
+    $("chartSummary").innerHTML = "<p><b>In words</b></p><ul>" + results.map((x) => {
       const b = belowPeriods(x.series);
-      return `<li><b>${esc(x.name)}:</b> ${b ? `below £0 from ${day(b.from)} to ${day(b.to)} (${b.days} days)` : "never below £0"}; lowest ${money(x.r.lowest.low)} on ${day(x.r.lowest.lowDate)}${x.r.firstReceipt ? `; first ${esc(cfg.buyer)} payment ${day(x.r.firstReceipt)}` : ""}.</li>`;
-    }).join("") + "</ul>";
+      return `<li class="tnum"><b>${esc(x.name)}:</b> ${b ? `below £0 from ${day(b.from)} to ${day(b.to)} (${b.days} days)` : "never below £0"}; lowest ${money(x.r.lowest.low)} on ${day(x.r.lowest.lowDate)}${x.r.firstReceipt ? `; first ${esc(cfg.buyer)} payment ${day(x.r.firstReceipt)}` : ""}.</li>`;
+    }).join("") + (g ? `<li>Shaded on the chart (${esc(selX.name)}): ${esc(cfg.owner)} pays suppliers from ${day(g.from)} but ${esc(cfg.buyer)} first pays on ${day(g.to)}.</li>` : "") + "</ul>";
     const weeks = results[0].r.weeks;
-    $("chartTable").innerHTML = `<table><caption class="small muted" style="text-align:left">Lowest balance in each week (◀ lowest overall, ● first ${esc(cfg.buyer)} payment)</caption>
-      <tr><th>Week starting</th>${results.map((x) => `<th class="n">${esc(x.name)}</th>`).join("")}</tr>` +
-      weeks.map((w, i) => `<tr><td>${day(w.start)}</td>${results.map((x) => { const c = x.r.weeks[i];
-        return `<td class="n">${money(c.low)}${x.r.lowest === c ? " ◀" : ""}${x.r.firstReceipt && c.start <= x.r.firstReceipt && c.end >= x.r.firstReceipt ? " ●" : ""}</td>`; }).join("")}</tr>`).join("") + "</table>";
+    $("chartTable").innerHTML = `<table><caption class="muted xs" style="text-align:left;padding-bottom:8px">Lowest balance in each week</caption>
+      <tr><th>Week starting</th>${results.map((x) => `<th class="n">${esc(short(x))}</th>`).join("")}</tr>` +
+      weeks.map((w, i) => `<tr><td class="tnum">${day(w.start)}</td>${results.map((x) => { const c = x.r.weeks[i];
+        return `<td class="n">${money(c.low)}${x.r.lowest === c ? " (lowest)" : ""}${x.r.firstReceipt && c.start <= x.r.firstReceipt && c.end >= x.r.firstReceipt ? " (first payment)" : ""}</td>`; }).join("")}</tr>`).join("") + "</table>";
     if (!window.Chart) { $("chartBox").innerHTML = '<p class="muted">The chart could not load (it needs Chart.js from the internet). The summary and table below show the same numbers.</p>'; return; }
-    const ds = results.map((x) => ({ label: `${x.name} (${styles[x.key].look})`, data: x.series.map((p) => p.bal), borderColor: styles[x.key].c, backgroundColor: styles[x.key].c, borderDash: styles[x.key].dash, borderWidth: styles[x.key].w, pointRadius: 0, tension: 0 }));
-    ds.push({ label: "£0 line", data: labels.map(() => 0), borderColor: "#1c2433", borderWidth: 1, borderDash: [4, 4], pointRadius: 0 });
-    ds.push({ label: "Lowest point", data: results.map((x) => ({ x: labels[idx(x.r.lowest.lowDate)], y: x.r.lowest.low })), showLine: false, pointStyle: "triangle", pointRadius: 8, borderColor: "#a3261b", backgroundColor: "#a3261b" });
-    ds.push({ label: `First ${cfg.buyer} payment`, data: results.filter((x) => x.r.firstReceipt).map((x) => ({ x: labels[idx(x.r.firstReceipt)], y: x.series[idx(x.r.firstReceipt)].bal })), showLine: false, pointStyle: "rectRot", pointRadius: 8, borderColor: "#1f6f43", backgroundColor: "#1f6f43" });
+    const C = window.Chart;
+    C.defaults.font.family = getComputedStyle(document.body).fontFamily; C.defaults.font.size = 12; C.defaults.color = "#5B6773";
+    const ds = results.map((x) => ({ label: x.name, key: x.key, data: x.series.map((p) => p.bal), borderColor: look[x.key].c, borderDash: look[x.key].dash, borderWidth: look[x.key].w + (x.key === selected ? 0.5 : 0), pointRadius: 0, pointHoverRadius: 3, tension: 0, fill: false }));
+    const overlay = {
+      id: "overlay",
+      beforeDatasetsDraw(ch) {
+        const { ctx, chartArea: a, scales: { x, y } } = ch, narrow = ch.width < 520;
+        ctx.save();
+        if (g) {
+          const x1 = x.getPixelForValue(idx(g.from)), x2 = x.getPixelForValue(idx(g.to));
+          ctx.fillStyle = "#FDECEA"; ctx.fillRect(x1, a.top, Math.max(2, x2 - x1), a.bottom - a.top);
+          ctx.fillStyle = "#B42318"; ctx.font = `600 12px ${C.defaults.font.family}`; ctx.textBaseline = "top";
+          const txt = narrow ? "Suppliers paid first" : "Paying suppliers before Steamline pays".replace("Steamline", cfg.buyer);
+          ctx.textAlign = x1 + ctx.measureText(txt).width + 6 > a.right ? "right" : "left";
+          ctx.fillText(txt, ctx.textAlign === "left" ? x1 + 6 : Math.max(x2 - 6, a.left + ctx.measureText(txt).width + 4), a.top + 6);
+        }
+        const y0 = y.getPixelForValue(0);
+        if (y0 >= a.top && y0 <= a.bottom) { ctx.strokeStyle = "#17212B"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.left, y0); ctx.lineTo(a.right, y0); ctx.stroke(); ctx.fillStyle = "#17212B"; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.font = `12px ${C.defaults.font.family}`; ctx.fillText("£0", a.left + 4, y0 - 3); }
+        ctx.restore();
+      },
+      afterDatasetsDraw(ch) {
+        const { ctx, chartArea: a, scales: { x, y } } = ch, narrow = ch.width < 520;
+        ctx.save(); ctx.font = `600 12px ${C.defaults.font.family}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        const ends = ch.data.datasets.map((d, i) => { const m = ch.getDatasetMeta(i).data; const p = m[m.length - 1]; return { y: p.y, x: p.x, text: short(results[i]), c: d.borderColor }; }).sort((p, q) => p.y - q.y);
+        for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+        ends.forEach((e) => { ctx.fillStyle = e.c; ctx.fillText(e.text, e.x + 6, e.y); });
+        const lowP = { x: x.getPixelForValue(idx(selX.r.lowest.lowDate)), y: y.getPixelForValue(selX.r.lowest.low) };
+        ctx.fillStyle = "#B42318"; ctx.beginPath(); ctx.arc(lowP.x, lowP.y, 4, 0, 7); ctx.fill();
+        ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(`Lowest ${money(selX.r.lowest.low)}`, Math.min(Math.max(lowP.x, a.left + 50), a.right - 50), Math.min(lowP.y + 8, a.bottom - 16));
+        if (selX.r.firstReceipt) { const i = idx(selX.r.firstReceipt); const p = { x: x.getPixelForValue(i), y: y.getPixelForValue(selX.series[i].bal) }; ctx.strokeStyle = "#0F6B5C"; ctx.lineWidth = 2; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0F6B5C"; ctx.textBaseline = "bottom"; ctx.fillText(narrow ? "First payment" : `First ${cfg.buyer} payment`, Math.min(Math.max(p.x, a.left + 60), a.right - 60), p.y - 8); }
+        ctx.restore();
+      },
+    };
     if (chart) chart.destroy();
-    chart = new window.Chart($("chart"), {
-      type: "line", data: { labels, datasets: ds },
-      options: { animation: false, responsive: true, maintainAspectRatio: false, interaction: { mode: "nearest", intersect: false },
-        plugins: { legend: { labels: { usePointStyle: true, boxWidth: 30 } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${money(c.parsed.y)}` } } },
-        scales: { y: { ticks: { callback: (v) => money(v) } }, x: { ticks: { maxTicksLimit: 9, autoSkip: true, maxRotation: 0 } } } },
+    chart = new C($("chart"), {
+      type: "line", data: { labels, datasets: ds }, plugins: [overlay],
+      options: { animation: false, responsive: true, maintainAspectRatio: false, layout: { padding: { right: 64, top: 8 } },
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${short(results[c.datasetIndex])}: ${money(c.parsed.y)}` } } },
+        scales: { y: { border: { display: false }, grid: { color: "#DDE3EA", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
+          x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: $("chartBox").clientWidth < 520 ? 4 : 7, autoSkip: true, maxRotation: 0 } } } },
     });
   }
   $("tableToggle").addEventListener("click", () => {
@@ -429,16 +497,21 @@
     $("assumptions").innerHTML = list.map((x, i) => {
       const d = x.d, c = state.confirmed[d.key], ok = isConfirmed(d), changed = c && !ok;
       const deltaTxt = d.impactAbs ? `${d.impactAbs} ${d.unit === "%" ? "points" : d.unit}` : "10%";
-      return `<div class="assumption${i === 0 ? " top" : ""}${ok ? " ok" : ""}">
-        <div class="a-head">${assumeBadge}<span class="rank">${d.noImpact ? "Answer setting" : i === 0 ? "#1 – biggest effect" : "#" + (i + 1)}</span><label for="a_${d.key}">${esc(d.label)}</label></div>
-        <div class="a-row"><input type="number" id="a_${d.key}" data-key="${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(d.min) ? ` min="${d.min}"` : ""}${d.max != null ? ` max="${d.max}"` : ""} aria-describedby="r_${d.key}">
-          <span class="unit">${esc(d.unit)}</span>
-          <button type="button" class="btn" data-confirm="${d.key}" aria-pressed="${ok}" aria-label="Confirm: ${esc(d.label)}">${ok ? "&#10003; Confirmed" : "Confirm"}</button>
-          <button type="button" class="btn ghost" data-change="${d.key}" aria-label="Change: ${esc(d.label)}">Change</button>
-          <span class="a-state">${ok ? `&#10003; Confirmed by ${esc(cfg.accountant)}, ${esc(time(c.t))}` : changed ? "&#9998; Changed – confirm to lock in" : "&#9675; Not checked yet"}</span></div>
+      return `<div class="a-item anim${i === 0 ? " top" : ""}">
+        <div>
+          <div class="a-name"><label for="a_${d.key}">${esc(d.label)}</label><span class="tag">Assumption</span><span class="rank">${d.noImpact ? "Answer setting" : i === 0 ? "Biggest effect" : "#" + (i + 1)}</span></div>
+          <p class="a-text" id="r_${d.key}">${esc(d.reason)}${d.src ? badge(d.src) : ""}</p>
+          <p class="a-text">Question for ${esc(cfg.accountant)}: ${esc(d.ask(A[d.key]))}</p>
+          ${d.noImpact ? "" : `<p class="a-text">Effect: ${deltaTxt} higher or lower moves the lowest ${pack.offer.termsDays.value}-day balance by about <b class="tnum" style="color:var(--ink)">${money(x.impact)}</b>.</p>`}
+        </div>
+        <div>
+          <div class="a-ctrl"><input type="number" id="a_${d.key}" data-key="${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(d.min) ? ` min="${d.min}"` : ""}${d.max != null ? ` max="${d.max}"` : ""} aria-describedby="r_${d.key}">
+            <span class="unit">${esc(d.unit)}</span>
+            <button type="button" class="btn anim" data-confirm="${d.key}" aria-pressed="${ok}" aria-label="Confirm: ${esc(d.label)}">${ok ? "Confirmed" : "Confirm"}</button>
+            <button type="button" class="btn quiet" data-change="${d.key}" aria-label="Change value: ${esc(d.label)}">Change value</button></div>
+          <p class="a-state ${ok ? "ok" : changed ? "changed" : ""}">${ok ? `Confirmed by ${esc(cfg.accountant)}, ${esc(time(c.t))}` : changed ? "Changed – confirm to lock in" : "Not checked yet"}</p>
+        </div>
         <span class="err-msg" id="e_${d.key}" role="alert"></span>
-        <p class="reason" id="r_${d.key}">${esc(d.reason)} ${d.src ? badge(d.src) : ""}<br><b>Question for ${esc(cfg.accountant)}:</b> ${esc(d.ask(A[d.key]))}</p>
-        ${d.noImpact ? "" : `<p class="impact">Effect: ${deltaTxt} higher or lower moves the lowest ${pack.offer.termsDays.value}-day balance by about <b>${money(x.impact)}</b>.</p>`}
         ${i === 0 ? `<p class="breakeven">${esc(breakEven(x))}</p>` : ""}</div>`;
     }).join("");
     if (focused && $(focused)) $(focused).focus();
@@ -505,31 +578,32 @@
   }
   function renderSpotted() {
     const list = pack.spotted;
-    if (!list.length) { $("spotted").innerHTML = `<div class="card"><p style="margin:0">&#10003; Nothing spotted. ${pack.files.emails.length} emails checked for bank-detail change requests from look-alike addresses.</p></div>`; return; }
+    if (!list.length) { $("spotted").innerHTML = `<p class="row">Nothing spotted. ${pack.files.emails.length} emails checked for bank-detail change requests from look-alike addresses.</p>`; return; }
     $("spotted").innerHTML = list.map((s, i) => {
-      const st = state.spotted[s.id];
-      const r = s.request, g = s.genuine;
+      const st = state.spotted[s.id], r = s.request, g = s.genuine;
       const rw = r.name.split(/\s+/), gw = g.name.split(/\s+/);
       let n = 0; while (n < rw.length && n < gw.length && rw[n].toLowerCase() === gw[n].toLowerCase()) n++;
       const supplier = n ? gw.slice(0, n).join(" ") : g.name;
       const when = (h) => { const d = h && new Date(h.value); return d && !isNaN(d) ? time(d.toISOString()) : h ? h.value : ""; };
-      return `<div class="card warn" role="group" aria-labelledby="sp${i}">
-        <h3 id="sp${i}">&#9888; Possible fake request to change bank details</h3>
-        <p style="margin:0">An email asks ${esc(cfg.owner)} to pay <b>${esc(supplier)}</b> into a new bank account, but it was sent from a web address that is ${s.distance} character${s.distance > 1 ? "s" : ""} different from the one they normally use.</p>
+      return `<div class="spot" role="group" aria-labelledby="sp${i}">
+        <h3 id="sp${i}">Possible fake request to change bank details</h3>
+        <p>An email asks ${esc(cfg.owner)} to pay <b>${esc(supplier)}</b> into a new bank account, but it came from a web address ${s.distance} character${s.distance > 1 ? "s" : ""} different from the one they normally use.</p>
         <div class="domains">
-          <div><div class="small muted">Usual address</div><code>${esc(s.usualDomain)}</code> ${badge(g.from.source)}</div>
-          <div><div class="small muted">This request came from</div><code>${markDiff(s.lookalikeDomain, s.usualDomain)}</code> ${badge(r.from.source)}</div>
+          <div><div class="lbl">Usual address${badge(g.from.source)}</div><div class="domain">${esc(s.usualDomain)}</div></div>
+          <div><div class="lbl">This request came from${badge(r.from.source)}</div><div class="domain">${markDiff(s.lookalikeDomain, s.usualDomain)}</div></div>
         </div>
-        <p><b>The request</b> (${esc(when(r.date))}, “${esc(r.subject ? r.subject.value : "")}”):<br><span class="quote">“${esc(r.ask.note)}”</span> ${badge(r.ask)}<br>
-          New details: ${r.details.map((x) => `<span class="quote">“${esc(x.note)}”</span> ${badge(x)}`).join(" ")}</p>
-        <p><b>Earlier genuine email</b> (${esc(when(g.date))}, “${esc(g.subject ? g.subject.value : "")}”) ${badge(g.from.source)}
-          ${s.usualDetails ? `<br>Usual details: <span class="quote">“${esc(s.usualDetails.note)}”</span> ${badge(s.usualDetails)}` : ""}
-          ${s.phone ? `<br>Phone number: <b>${esc(s.phone.value)}</b> ${badge(s.phone.source)}` : ""}</p>
+        <dl>
+          <dt>The request</dt><dd><span class="tnum">${esc(when(r.date))}</span>, “${esc(r.subject ? r.subject.value : "")}”<br>“${esc(r.ask.note)}”${badge(r.ask)}</dd>
+          <dt>New details</dt><dd>${r.details.map((x) => `“${esc(x.note)}”${badge(x)}`).join("<br>")}</dd>
+          <dt>Earlier genuine email</dt><dd><span class="tnum">${esc(when(g.date))}</span>, “${esc(g.subject ? g.subject.value : "")}”${badge(g.from.source)}
+            ${s.usualDetails ? `<br>Usual details: “${esc(s.usualDetails.note)}”${badge(s.usualDetails)}` : ""}</dd>
+          ${s.phone ? `<dt>Phone number</dt><dd class="tnum"><b>${esc(s.phone.value)}</b>${badge(s.phone.source)}</dd>` : ""}
+        </dl>
         <p class="hold">Hold – call the supplier on the number from the earlier genuine email${s.phone ? ` (${esc(s.phone.value)})` : ""} before changing any payment details.</p>
         <div class="actions">
-          <button type="button" class="btn" data-spot="${i}" data-status="Held" aria-pressed="${!!st && st.status === "Held"}">${st && st.status === "Held" ? "&#10003; " : ""}Held</button>
-          <button type="button" class="btn ghost" data-spot="${i}" data-status="Verified safe" aria-pressed="${!!st && st.status === "Verified safe"}">${st && st.status === "Verified safe" ? "&#10003; " : ""}Verified safe</button>
-          <span class="small"><b>Status:</b> ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided"}</span>
+          <button type="button" class="btn quiet anim" data-spot="${i}" data-status="Held" aria-pressed="${!!st && st.status === "Held"}">Held</button>
+          <button type="button" class="btn quiet anim" data-spot="${i}" data-status="Verified safe" aria-pressed="${!!st && st.status === "Verified safe"}">Verified safe</button>
+          <span class="xs muted">Status: ${st ? `${esc(st.status)} (${esc(time(st.t))})` : "not decided"}</span>
         </div></div>`;
     }).join("");
   }
@@ -547,7 +621,7 @@
   function renderMaya() {
     const ds = defs(), left = ds.filter((d) => !isConfirmed(d)).length;
     if (left) {
-      $("mayaAnswer").innerHTML = `<div class="card"><p style="margin:0" class="muted">This appears once ${esc(cfg.accountant)} has confirmed all ${ds.length} assumptions in step 4 (${left} still to check). Nothing here is sent anywhere.</p></div>`;
+      $("mayaAnswer").innerHTML = `<p class="locked">This appears once ${esc(cfg.accountant)} has confirmed all ${ds.length} assumptions in step 4 (${left} still to check). Nothing here is sent anywhere.</p>`;
       return;
     }
     const focused = document.activeElement && document.activeElement.id;
@@ -572,18 +646,18 @@
     ];
     const text = `${p1} ${p2} ${p3} ${p4}\n\nYour options:\n${opts.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\nThese figures use the assumptions ${cfg.accountant} confirmed; they are a forecast up to ${day(sm.horizonEnd)}, not a guarantee.`;
     const smCalc = calcBadge("Smaller first month", `<p>The first 4 weekly deliveries use ${kg.toLocaleString("en-GB")} kg a month; from ${day(F.addDays(o.startDate.value, 28))} the offered ${o.kgPerMonth.value.toLocaleString("en-GB")} kg a month ${badge(o.kgPerMonth.source)}. Paid in ${o.termsDays.value} days. Everything else is the same as the ${o.termsDays.value}-day scenario.</p><p>Lowest balance <b>${money(sm.low.bal)}</b> on ${longDay(sm.low.date)}.</p>`);
-    $("mayaAnswer").innerHTML = `<div class="card maya-box">
+    $("mayaAnswer").innerHTML = `<div class="maya">
       <ol class="opts">
         <li>${esc(opts[0])} ${lowCalc({ name: d60.name, r: { lowest: w60 } })}</li>
         <li>${esc(opts[1])} ${lowCalc({ name: d30.name, r: { lowest: w30 } })}</li>
         <li>${esc(opts[2])} ${smCalc}</li>
       </ol>
-      <div class="a-row" style="margin:.2rem 0 1rem"><label for="firstMonthKg"><b>Smaller first month</b> (kg, set by ${esc(cfg.accountant)})</label>
+      <div class="inline-field"><label for="firstMonthKg"><b>Smaller first month</b> (kg, set by ${esc(cfg.accountant)})</label>
         <input type="number" id="firstMonthKg" min="0" max="${o.kgPerMonth.value}" step="50" value="${kg}"></div>
-      <label for="mayaText" class="small muted">Message for ${esc(who)} (you can edit it before copying)</label>
+      <label for="mayaText" class="xs muted">Message for ${esc(who)} (you can edit it before copying)</label>
       <textarea id="mayaText">${esc(text)}</textarea>
-      <div class="actions"><button type="button" class="btn" id="copyBtn">Copy text</button><span id="copyMsg" class="small" role="status" aria-live="polite"></span>
-        <span class="small muted">Nothing is sent – paste it into your own email.</span></div></div>`;
+      <div class="actions"><button type="button" class="btn" id="copyBtn">Copy answer</button><span id="copyMsg" class="xs" role="status" aria-live="polite"></span>
+        <span class="xs muted">Nothing is sent – paste it into your own email.</span></div></div>`;
     if (focused && $(focused)) $(focused).focus();
   }
   $("mayaAnswer").addEventListener("change", (e) => {
