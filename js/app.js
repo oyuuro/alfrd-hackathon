@@ -9,7 +9,7 @@
   const longDay = (s) => F.toDate(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-  let pack, cfg, zipBuf, zipEntries, state, A = {}, results, inp, chart;
+  let pack, cfg, source, state, A = {}, results, inp, chart;
   const fileCache = {};
 
   // ---------- Source links and the side panel ----------
@@ -69,17 +69,17 @@
   });
 
   async function fileView(s) {
-    const entry = zipEntries[s.file];
+    const entry = source && source.has(s.file);
     const note = s.note ? `<p class="xs"><b>What was taken:</b> <span class="quote">${esc(s.note)}</span></p>` : "";
     if (!entry) return `${note}<p class="xs muted">This figure combines several files (${esc(s.file)}).</p>`;
     const m = String(s.line || "").match(/(\d+)(?:\s*[–-]\s*(\d+))?/);
     const [a, b] = m ? [+m[1], +(m[2] || m[1])] : [0, 0];
     let rows, label;
     if (/\.pdf$/i.test(s.file)) {
-      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await F.zipBytes(zipBuf, entry)));
+      rows = fileCache[s.file] || (fileCache[s.file] = await F.pdfTextItems(await source.bytes(s.file)));
       label = "Text pieces read from the PDF (numbered in reading order):";
     } else {
-      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await F.zipBytes(zipBuf, entry)).split(/\r?\n/);
+      if (!fileCache[s.file]) fileCache[s.file] = new TextDecoder(/\.csv$/i.test(s.file) ? "windows-1252" : "utf-8").decode(await source.bytes(s.file)).split(/\r?\n/);
       rows = fileCache[s.file];
       label = "Exactly as written in the file (highlighted line" + (b > a ? "s" : "") + " used):";
     }
@@ -182,45 +182,136 @@
     return { low: lowOf(series), first, horizonEnd: base.horizonEnd };
   }
 
-  // ---------- Voice tool: run the forecast with given terms, price and volume ----------
+  // ---------- Voice tools: the agent only knows what these return. Every call is logged under the voice panel. ----------
+  const srcText = (x) => !x ? null : typeof x === "string" ? x : `${x.file}${x.line ? ", line " + x.line : ""}`;
+  function summarise(vin, scenario) {
+    const events = F.buildEvents(vin, scenario).filter((e) => e.date >= vin.startDate && e.date <= vin.horizonEnd);
+    const series = daily(vin, events);
+    const low = series.reduce((a, p) => (p.bal < a.bal ? p : a), series[0]);
+    const back = series.find((p) => p.date > low.date && p.bal >= 0);
+    const first = events.filter((e) => e.kind === "steamline-receipt").map((e) => e.date).sort()[0] || null;
+    const supplierBefore = events.filter((e) => e.kind.startsWith("supplier-") && (!first || e.date < first)).reduce((a, e) => a - e.amount, 0);
+    return {
+      lowest_balance: money(low.bal), lowest_balance_date: F.prettyDate(low.date),
+      days_below_zero: series.filter((p) => p.bal < 0).length,
+      largest_shortfall: money(Math.max(0, -low.bal)),
+      recovery_date: low.bal >= 0 ? "not needed: never below £0" : back ? F.prettyDate(back.date) : `not within the forecast (ends ${F.prettyDate(vin.horizonEnd)})`,
+      supplier_payments_before_first_steamline_payment: first ? money(supplierBefore) : "none (no deal)",
+      first_steamline_payment_date: first ? F.prettyDate(first) : "none (no deal)",
+    };
+  }
+  const unconfirmed = () => defs().filter((d) => !isConfirmed(d)).map((d) => d.label);
+  const assumptionsUsed = (over) => defs().map((d) => {
+    const v = over && d.key in over ? over[d.key] : A[d.key];
+    return { name: d.label, value: fmtVal(d, v), source: d.src && !isConfirmed(d) ? `starting value from ${srcText(d.src)}; assumption – not confirmed by ${cfg.accountant}`
+      : isConfirmed(d) ? `confirmed by ${cfg.accountant}` : `assumption – not confirmed by ${cfg.accountant}` };
+  });
+  function logTool(name, params, out) {
+    const li = document.createElement("li");
+    const pre = document.createElement("pre");
+    pre.style.whiteSpace = "pre-wrap"; pre.style.fontSize = "12px";
+    pre.textContent = `${new Date().toLocaleTimeString("en-GB")}  ${name}(${JSON.stringify(params || {})})\n→ ${out}`;
+    li.appendChild(pre); $("voiceLog").appendChild(li);
+    return out;
+  }
+  const NOT_LOADED = "The client files are not loaded yet. Ask the user to wait for the page to load or pick the zip file.";
   function runForecastTool(params) {
-    if (!pack) return "The data pack is not loaded yet. Ask the user to pick the zip file on the page first.";
+    if (!pack) return logTool("run_forecast", params, NOT_LOADED);
     const terms = Number(params && params.customer_terms_days), price = Number(params && params.price_per_kg), kg = Number(params && params.kg_per_month);
     if (!(terms >= 0 && terms <= 365) || !(price > 0 && price < 1000) || !(kg > 0 && kg < 100000))
-      return "Please give customer_terms_days (0 to 365), price_per_kg in pounds (more than 0) and kg_per_month (more than 0).";
+      return logTool("run_forecast", params, "Please give customer_terms_days (0 to 365), price_per_kg in pounds (more than 0) and kg_per_month (more than 0).");
     const vin = F.makeInputs(pack, { ...A, pricePerKg: price });
     vin.kgPerMonth = kg;
     const extra = terms - Math.max(pack.offer.termsDays.value, cfg.alternativeTermsDays);
     if (extra > 0) vin.horizonEnd = F.addDays(vin.horizonEnd, Math.ceil(extra / 7) * 7);
-    const r = F.forecast(vin, { deal: true, termsDays: terms });
-    const series = daily(vin, F.buildEvents(vin, { deal: true, termsDays: terms }));
-    const back = series.find((p) => p.date > r.lowest.lowDate && p.bal >= 0);
-    const low = r.lowest.low;
-    const result = {
-      customer_terms_days: terms, price_per_kg: F.money(price), kg_per_month: kg,
-      lowest_balance: money(low), lowest_balance_date: F.prettyDate(r.lowest.lowDate),
-      recovery_date: low >= 0 ? "not needed: the balance never goes below £0" : back ? F.prettyDate(back.date) : `not within the forecast (ends ${F.prettyDate(vin.horizonEnd)})`,
-      note: `Draft figures using the page's current assumptions. ${cfg.accountant} must check them before ${cfg.owner} relies on them.`,
-    };
-    const li = document.createElement("li");
-    li.textContent = `run_forecast(${terms} days, ${F.money(price)}/kg, ${kg.toLocaleString("en-GB")} kg/month) → lowest ${result.lowest_balance} on ${result.lowest_balance_date}; back to £0: ${result.recovery_date}`;
-    $("voiceLog").appendChild(li);
-    return JSON.stringify(result);
+    const out = JSON.stringify({
+      inputs: { customer_terms_days: terms, price_per_kg: F.money(price), kg_per_month: kg },
+      with_deal: summarise(vin, { deal: true, termsDays: terms }),
+      no_deal: summarise(vin, { deal: false, termsDays: 0 }),
+      assumptions_used: assumptionsUsed({ pricePerKg: price }),
+      fiona_checks_still_unconfirmed: unconfirmed(),
+      note: `Draft figures. ${cfg.accountant} must check them before ${cfg.owner} relies on them.`,
+    });
+    return logTool("run_forecast", params, out);
   }
+  function getSituation() {
+    if (!pack) return logTool("get_situation", {}, NOT_LOADED);
+    const rows = pack.bankRows, last = rows[rows.length - 1];
+    const o = pack.offer, pr = pack.profile;
+    const out = JSON.stringify({
+      todays_cash_balance: money(pack.opening.value), balance_date: F.prettyDate(pack.opening.date), balance_source: srcText(pack.opening.source),
+      last_bank_row: `${F.prettyDate(last.date)} ${last.desc}`,
+      three_months_money_in: money(rows.reduce((a, r) => a + r.credit, 0)),
+      three_months_money_out: money(rows.reduce((a, r) => a + r.debit, 0)),
+      three_months_period: `${F.prettyDate(rows[0].date)} to ${F.prettyDate(last.date)}`, three_months_source: pack.bankFiles.join(", "),
+      steamline_offer: {
+        kg_per_month: o.kgPerMonth.value, first_delivery: F.prettyDate(o.startDate.value), deliveries: "weekly",
+        payment_terms_days_from_invoice: o.termsDays.value, cafes: o.cafes ? o.cafes.value : "not stated",
+        source: srcText(o.termsDays.source),
+      },
+      supplier_payment_terms: {
+        green_coffee_suppliers_days: pr.supplierTermsDays.value, source: srcText(pr.supplierTermsDays.source),
+        packaging_supplier_days: pack.packaging.termsDays ? pack.packaging.termsDays.value : "not stated",
+      },
+      open_risks: [
+        ...(pack.spotted || []).map((x) => `Possible fake request to change bank details from ${x.lookalikeDomain} (usual: ${x.usualDomain}). Status: ${(state.spotted[x.id] && state.spotted[x.id].status) || "not yet decided"} – payment held for ${cfg.accountant} to check.`),
+        ...(pack.green.validTo ? [`Green-coffee prices only agreed until ${F.prettyDate(pack.green.validTo.value)}.`] : []),
+        `${unconfirmed().length} of ${defs().length} assumptions not yet confirmed by ${cfg.accountant}.`,
+        "Not known from the files: roasting capacity, whether Steamline can pay on time, VAT timing.",
+      ],
+    });
+    return logTool("get_situation", {}, out);
+  }
+  function whatWouldChange() {
+    if (!pack) return logTool("what_would_change_the_answer", {}, NOT_LOADED);
+    const terms0 = pack.offer.termsDays.value;
+    const low = (over, terms = terms0) => F.forecast(F.makeInputs(pack, { ...A, ...over }), { deal: true, termsDays: terms }).lowest.low;
+    const solve = (key, lo, hi) => { // value where the lowest balance crosses £0
+      const fl = low({ [key]: lo }), fh = low({ [key]: hi });
+      if (Math.sign(fl) === Math.sign(fh)) return null;
+      for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (Math.sign(low({ [key]: m })) === Math.sign(fl)) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    };
+    const cost = solve("greenPricePerKg", 0, 200), price = solve("pricePerKg", 0.01, 200);
+    let maxTerms = null;
+    for (let t = 0; t <= terms0; t++) if (low({}, t) >= 0) maxTerms = t;
+    const out = JSON.stringify({
+      current: { lowest_balance_on_offered_terms: money(low({})), price_per_kg: F.money(A.pricePerKg), green_coffee_cost_per_kg: F.money(A.greenPricePerKg), payment_terms_days: terms0 },
+      green_coffee_cost_per_kg_where_lowest_balance_crosses_zero: cost == null ? "no crossing between £0 and £200" : F.money(cost),
+      price_per_kg_where_lowest_balance_crosses_zero: price == null ? "no crossing between £0 and £200" : F.money(price),
+      longest_payment_terms_days_that_keep_balance_above_zero: maxTerms == null ? "none: below £0 even if paid on delivery" : maxTerms,
+      note: "Each figure changes one number at a time and keeps all the other assumptions as they are now.",
+    });
+    return logTool("what_would_change_the_answer", {}, out);
+  }
+  window.getSituationTool = getSituation;
+  window.whatWouldChangeTool = whatWouldChange;
   window.runForecastTool = runForecastTool;
   const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
   $("agentId").addEventListener("input", showVoice);
   showVoice();
 
   // ---------- Load ----------
+  const PACK_URL = "https://github.com/1337Xcode/alfrd-keane-keith-pack/releases/download/v1.0/keane-keith-pack-full.zip";
+  // On open: try the original pack zip; browsers usually block that (CORS), so fall back to the unchanged Larkhall files in data/.
+  async function autoLoad() {
+    $("loadError").textContent = ""; $("loadStatus").textContent = "Loading Larkhall's files…";
+    let src = null, how = "";
+    try { const r = await fetch(PACK_URL); if (!r.ok) throw new Error(r.status); src = F.zipSource(await r.arrayBuffer()); how = "the pack zip"; }
+    catch (e) { try { src = await F.urlSource("data/"); how = "data/ (unchanged copies of the pack files)"; } catch (e2) { src = null; } }
+    if (!src) { $("loadStatus").textContent = "Couldn't load the files automatically. Choose the pack zip below."; return; }
+    await loadFrom(src, how);
+  }
   $("zip").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    await loadFrom(F.zipSource(await f.arrayBuffer()), f.name);
+  });
+  async function loadFrom(src, how) {
     $("loadError").textContent = ""; $("loadStatus").textContent = "Reading the files…";
     try {
-      zipBuf = await f.arrayBuffer();
-      zipEntries = F.readZip(zipBuf);
-      pack = await F.loadPack(zipBuf, window.DEFAULT_CLIENT);
+      source = src;
+      pack = await F.loadPack(src, window.DEFAULT_CLIENT);
       cfg = pack.config;
       loadState();
       for (const d of defs()) A[d.key] = typeof state.values[d.key] === "number" ? state.values[d.key] : d.def;
@@ -228,12 +319,13 @@
       recalc();
       $("flow").classList.remove("hidden"); document.body.classList.add("loaded"); observeSteps();
       $("loadStatus").textContent = `Read ${pack.bankRows.length} bank lines, ${pack.files.emails.length} emails, 2 price lists, ${pack.files.invoices.length} sales invoices and the profile.`;
-      $("h1").focus();
+      $("loadStatus").textContent += ` (Loaded from ${how}.)`;
     } catch (err) {
       $("loadStatus").textContent = "";
-      $("loadError").textContent = "Could not read the zip: " + err.message;
+      $("loadError").textContent = "Could not read the files: " + err.message;
     }
-  });
+  }
+  autoLoad();
 
   function renderStatic() {
     $("clientName").textContent = "Client: " + cfg.business;

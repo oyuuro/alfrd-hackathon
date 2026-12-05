@@ -308,7 +308,7 @@
       <p class="muted xs" style="max-width:44rem">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
         The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
       <div class="inline-field" style="margin-top:16px"><label for="agentId">ElevenLabs agent ID</label>
-        <input type="text" id="agentId" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%;text-align:left"></div>
+        <input type="text" id="agentId" value="agent_5701m9387njgem0tdrtjbxfdqjed" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%;text-align:left"></div>
       <div id="voicePanel" class="hidden actions">
         <button type="button" class="btn" id="voiceStart">Start talking</button>
         <button type="button" class="btn quiet" id="voiceStop" disabled>Stop</button>
@@ -343,7 +343,11 @@ $("voiceStart").addEventListener("click", async () => {
     const { Conversation } = await import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.39.1/+esm");
     conversation = await Conversation.startSession({
       agentId,
-      clientTools: { run_forecast: async (params) => window.runForecastTool(params) },
+      clientTools: {
+        run_forecast: async (params) => window.runForecastTool(params),
+        get_situation: async () => window.getSituationTool(),
+        what_would_change_the_answer: async () => window.whatWouldChangeTool(),
+      },
       onConnect: () => { setStatus("Connected – speak now."); $("voiceStop").disabled = false; },
       onDisconnect: () => { setStatus("Not connected."); $("voiceStart").disabled = false; $("voiceStop").disabled = true; conversation = null; },
       onModeChange: ({ mode }) => setStatus(mode === "speaking" ? "Agent is speaking…" : "Listening…"),
@@ -356,5 +360,6 @@ $("voiceStart").addEventListener("click", async () => {
 });
 $("voiceStop").addEventListener("click", async () => { if (conversation) await conversation.endSession(); });
 </script>
+<footer class="xs muted" style="text-align:center;padding:24px">Keane &amp; Keith synthetic data, Alfrd (CC BY 4.0)</footer>
 </body>
 </html>
