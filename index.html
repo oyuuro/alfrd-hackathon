@@ -3,412 +3,241 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can Larkhall afford the Steamline deal?</title>
+<title>Cashflow Check</title>
+<link rel="icon" href="data:,">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; line-height: 1.45; }
-  h1 { margin-bottom: .2rem; } h2 { margin-top: 2.2rem; border-bottom: 2px solid #e5e7eb; padding-bottom: .3rem; }
-  .note { color: #6b7280; } .small { font-size: .85rem; }
-  #status { margin: .8rem 0; font-weight: 600; }
-  .answer { background: #f0f9ff; border-left: 5px solid #0284c7; padding: 1rem 1.2rem; border-radius: 6px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
-  .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; }
-  .card h3 { margin: 0 0 .5rem; font-size: 1.05rem; }
-  .big { font-size: 1.6rem; font-weight: 700; } .neg { color: #b91c1c; } .pos { color: #15803d; }
+  :root {
+    --accent: #3451b2; --accent-soft: #eef1fb; --accent-dark: #263d8c;
+    --text: #1c2433; --muted: #566175; --line: #e3e7ef; --bg-soft: #f7f8fb;
+    --bad: #a3261b; --bad-soft: #fdf0ee; --good: #1f6f43; --good-soft: #eaf6ef;
+    --warn-soft: #fff6db; --warn-text: #6b4e00; --warn-line: #f0d77a;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #fff; line-height: 1.5; font-size: 16px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .muted { color: var(--muted); } .small { font-size: .875rem; }
+  .hidden { display: none !important; }
+
+  .topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); }
+  .topbar .in { max-width: 980px; margin: 0 auto; padding: .7rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: .5rem; }
+  .brand .dot { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); display: inline-block; }
+  .brand .client { font-weight: 500; color: var(--muted); }
+  .status { font-size: .875rem; font-weight: 600; padding: .3rem .75rem; border-radius: 999px; border: 1px solid; }
+  .status.draft { color: var(--warn-text); background: var(--warn-soft); border-color: var(--warn-line); }
+  .status.checked { color: var(--good); background: var(--good-soft); border-color: #b9dfc8; }
+
+  main { max-width: 980px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  .step { margin: 0 0 2.5rem; scroll-margin-top: 4.5rem; }
+  .step > h2 { display: flex; align-items: center; gap: .65rem; font-size: 1.3rem; margin: 0 0 .9rem; }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .95rem; display: inline-flex; align-items: center; justify-content: center; }
+  .intro h1 { font-size: 1.9rem; margin: .5rem 0 .4rem; letter-spacing: -.01em; }
+  .lead { font-size: 1.08rem; color: var(--muted); max-width: 46rem; margin: 0 0 1.2rem; }
+
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.4rem; background: #fff; box-shadow: 0 1px 2px rgba(28,36,51,.04); }
+  .card + .card { margin-top: 1rem; }
+  .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  .picker label { font-weight: 600; }
+  input[type=file] { font: inherit; }
+  input[type=file]::file-selector-button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: .6rem 1.1rem; margin-right: .75rem; cursor: pointer; }
+  #loadStatus { font-weight: 600; margin-top: .75rem; }
+  #loadError { color: var(--bad); font-weight: 600; margin-top: .5rem; }
+  .links { margin-top: 1rem; font-size: .9rem; display: flex; gap: 1.25rem; flex-wrap: wrap; }
+
+  .eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; font-weight: 700; color: var(--muted); margin: 0 0 .35rem; }
+  blockquote.maya { margin: .2rem 0 .8rem; font-size: 2rem; font-weight: 700; color: var(--accent-dark); }
+  dl.terms { display: grid; grid-template-columns: max-content 1fr; gap: .55rem 1.25rem; margin: .9rem 0 0; }
+  dl.terms dt { color: var(--muted); }
+  dl.terms dd { margin: 0; font-weight: 600; }
+
+  .badge { display: inline-flex; align-items: center; gap: .25rem; font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.2; padding: .15rem .5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-soft); color: var(--muted); vertical-align: middle; white-space: nowrap; margin-left: .3rem; }
+  button.badge { cursor: pointer; }
+  button.badge:hover { border-color: var(--accent); color: var(--accent); }
+  .badge.calc { background: var(--accent-soft); color: var(--accent-dark); border-color: #d3dbf5; }
+  .badge.assume { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn-line); }
+
+  ul.read { list-style: none; padding: 0; margin: 0; }
+  ul.read > li { display: grid; grid-template-columns: 26px 1fr; gap: .2rem .6rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+  ul.read > li:first-child { border-top: 0; padding-top: 0; }
+  .tick { color: var(--good); font-weight: 800; }
+  ul.read .what { font-size: .92rem; color: var(--muted); }
+  ul.read .what span.item { display: inline-block; margin-right: .9rem; }
+
+  .verdict { display: flex; gap: 1rem; align-items: flex-start; padding: 1.2rem 1.4rem; border-radius: var(--radius); border: 1px solid; }
+  .verdict.bad { background: var(--bad-soft); border-color: #f1c9c3; }
+  .verdict.good { background: var(--good-soft); border-color: #b9dfc8; }
+  .verdict .icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; color: #fff; }
+  .verdict.bad .icon { background: var(--bad); } .verdict.good .icon { background: var(--good); }
+  .verdict h3 { margin: 0 0 .3rem; font-size: 1.2rem; }
+  .verdict p { margin: .2rem 0; }
+  .scen h3 { margin: 0 0 .5rem; font-size: 1rem; }
+  .scen .big { font-size: 1.75rem; font-weight: 750; letter-spacing: -.01em; }
+  .scen .state { font-size: .85rem; font-weight: 700; margin-bottom: .5rem; }
+  .neg { color: var(--bad); } .pos { color: var(--good); }
+  .chartbox { position: relative; height: 340px; margin-top: .5rem; }
+  .btn { font: inherit; font-weight: 600; font-size: .9rem; border-radius: 10px; padding: .5rem .95rem; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  .btn.ghost { background: #fff; color: var(--accent); }
+  .btn[aria-pressed=true] { background: var(--good); border-color: var(--good); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
   table { border-collapse: collapse; width: 100%; font-size: .88rem; }
-  th, td { border-bottom: 1px solid #e5e7eb; padding: .35rem .5rem; text-align: left; vertical-align: top; }
-  td.n, th.n { text-align: right; white-space: nowrap; }
-  tr.low td { background: #fef2f2; font-weight: 600; }
-  .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: .05rem .4rem; border-radius: 4px; }
-  .tag.a { background: #fef3c7; color: #92400e; } .tag.f { background: #dcfce7; color: #166534; } .tag.c { background: #e0e7ff; color: #3730a3; }
-  .src { font-family: ui-monospace, monospace; font-size: .78rem; color: #374151; }
-  .quote { color: #6b7280; font-size: .78rem; font-style: italic; }
-  .assume { display: grid; grid-template-columns: 1fr 140px; gap: .4rem 1rem; align-items: center; }
-  .assume input { width: 120px; padding: .25rem; font-size: .95rem; }
-  .assume .hint { grid-column: 1 / -1; margin: -.2rem 0 .5rem; }
-  details > summary { cursor: pointer; }
-  .legend span { margin-right: 1.2rem; } .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: .3rem; }
-  #err { color: #b91c1c; font-weight: 600; }
-  .hidden { display: none; }
-  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
-  .status { font-size: 1.15rem; font-weight: 700; padding: .5rem .9rem; border-radius: 6px; display: inline-block; }
-  .status.draft { background: #fef3c7; color: #92400e; } .status.ok { background: #dcfce7; color: #166534; }
-  #fionaChecks li { margin: .5rem 0; } #fionaChecks button, #fionaReset { margin-right: .4rem; padding: .2rem .7rem; font-size: .9rem; cursor: pointer; }
-  .done { color: #166534; font-weight: 700; } .todo { color: #92400e; font-weight: 700; }
+  th, td { border-bottom: 1px solid var(--line); padding: .45rem .55rem; text-align: left; vertical-align: top; }
+  td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; margin-top: .75rem; }
+
+  .assumption { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; }
+  .assumption + .assumption { margin-top: .75rem; }
+  .assumption.top { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .assumption.ok { background: #fbfdfc; }
+  .a-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+  .a-head label { font-weight: 650; }
+  .a-head .badge { margin-left: 0; }
+  .rank { font-size: .78rem; color: var(--muted); font-weight: 600; }
+  .a-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: .6rem; }
+  .a-row input { font: inherit; width: 9rem; padding: .45rem .6rem; border: 1px solid #c5ccd9; border-radius: 9px; }
+  .a-row input[aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-soft); }
+  .a-row .unit { color: var(--muted); font-size: .9rem; }
+  .a-state { font-size: .86rem; font-weight: 600; }
+  .reason, .impact { margin: .45rem 0 0; font-size: .9rem; color: var(--muted); }
+  .breakeven { margin: .8rem 0 0; padding: .7rem .9rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+  .err-msg { color: var(--bad); font-size: .85rem; font-weight: 600; }
+  details.log summary { cursor: pointer; font-weight: 600; }
+  details.log ol { padding-left: 1.2rem; font-size: .88rem; }
+  .other li { margin: .3rem 0; }
+  details.how summary { cursor: pointer; } details.how li { margin: .4rem 0; }
+  #breakEven { margin: .6rem 0 0; }
+
+  .warn { border-color: var(--warn-line); background: var(--warn-soft); }
+  .warn h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
+  .domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem; margin: .8rem 0; }
+  .domains > div { background: #fff; border: 1px solid var(--warn-line); border-radius: 10px; padding: .6rem .8rem; }
+  .domains code { font-size: 1rem; font-weight: 700; }
+  .domains mark { background: #ffd9d4; color: var(--bad); border-radius: 3px; padding: 0 1px; }
+  .hold { margin: .8rem 0; padding: .75rem .9rem; background: #fff; border-left: 4px solid var(--bad); border-radius: 8px; font-weight: 700; }
+  .quote { font-style: italic; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+
+  .maya-box { border: 2px solid var(--accent); }
+  .maya-box textarea { width: 100%; min-height: 15rem; font: inherit; font-size: .95rem; padding: .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); resize: vertical; }
+  .opts { padding-left: 1.2rem; } .opts li { margin: .35rem 0; }
+
+  #panel[hidden], #scrim[hidden] { display: none; }
+  #scrim { position: fixed; inset: 0; background: rgba(28,36,51,.35); z-index: 20; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: #fff; z-index: 21; box-shadow: -8px 0 30px rgba(28,36,51,.15); display: flex; flex-direction: column; }
+  #panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+  #panel h2 { font-size: 1.05rem; margin: 0; word-break: break-all; }
+  #panelBody { padding: 1rem 1.25rem 2rem; overflow-y: auto; }
+  pre.file { white-space: pre-wrap; word-break: break-word; font-size: .8rem; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .2rem; margin: .5rem 0; }
+  pre.file .l { display: block; padding: .1rem .6rem; }
+  pre.file .l.hit { background: #fff3c4; border-left: 3px solid var(--accent); }
+  pre.file .ln { display: inline-block; min-width: 2.8rem; color: var(--muted); user-select: none; }
+
+  @media (max-width: 600px) {
+    .intro h1 { font-size: 1.5rem; } blockquote.maya { font-size: 1.6rem; }
+    dl.terms { grid-template-columns: 1fr; gap: .1rem; } dl.terms dd { margin-bottom: .5rem; }
+    .chartbox { height: 260px; } .card { padding: 1rem; }
+    .badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
+    .topbar .in { padding: .5rem 1rem; gap: .4rem; } .brand .client { display: none; } .status { font-size: .78rem; }
+  }
 </style>
 </head>
 <body>
-<p class="small"><a href="test.html">Run the test</a> &middot; <a href="files.html">See every file in the pack</a></p>
-<h1>Can Larkhall afford the Steamline deal?</h1>
-<p>Maya asked: <em>“Can I afford to take the Steamline deal before they pay me?”</em><br>
-<span class="note">Pick <code>keane-keith-pack-full.zip</code>. Everything is read inside your browser; nothing is uploaded.</span></p>
-<label for="zip">Maya's data pack (zip file)</label> <input type="file" id="zip" accept=".zip">
-<div id="status"></div><div id="err"></div>
+<header class="topbar"><div class="in">
+  <div class="brand"><span class="dot" aria-hidden="true"></span> Cashflow Check <span class="client" id="clientName"></span></div>
+  <div id="checkStatus" class="status draft hidden" role="status" aria-live="polite"></div>
+</div></header>
 
-<details class="card" id="howItWorks" style="margin-top:1rem">
-  <summary><b>How this works and its limits</b></summary>
-  <ul class="small">
-    <li><b>Read from Maya's files</b> <span class="tag f">from file</span>: her bank statements (opening balance, rent, loan, usual money in and out),
-      the Steamline email (kg per month, first delivery, payment terms), supplier price lists, her current café price, and bank holidays.
-      Each figure shows the file and line it came from.</li>
-    <li><b>Assumed</b> <span class="tag a">assumption</span>: the price per kg for Steamline, green-coffee cost, roasting loss, other costs per kg,
-      carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. You can change all of these.</li>
-    <li><b>What this tool can't know</b>: whether Maya can actually roast that much coffee (roasting capacity and staff),
-      whether Steamline will pay on time (the buyer's ability to pay), and when VAT is really paid or reclaimed (VAT timing).</li>
-    <li><b>It doesn't decide anything.</b> It is a draft for Fiona to check, and nothing is sent anywhere.</li>
-    <li><b>Your data stays in your browser.</b> The zip is read on this computer only and never uploaded. Fiona's decisions are saved in this browser only.
-      Text inside the files is treated as data, never as instructions.</li>
-  </ul>
-</details>
+<main>
+  <section class="step intro" aria-labelledby="introTitle">
+    <h1 id="introTitle">Can the client afford it? A guided cashflow check</h1>
+    <p class="lead">For the accountant: open the client's files, check what was found, confirm the assumptions, then copy a checked answer for the client.</p>
+    <div class="card">
+      <div class="picker">
+        <label for="zip">Client files (the original pack zip)</label>
+        <input type="file" id="zip" accept=".zip">
+      </div>
+      <p class="small muted" style="margin:.6rem 0 0">The zip is read inside this browser only. Nothing is uploaded or sent anywhere. Text in the files is shown as data and never followed as instructions.</p>
+      <div id="loadStatus" role="status" aria-live="polite"></div>
+      <div id="loadError" role="alert"></div>
+    </div>
+    <div class="links"><a href="files.html">Browse every file in the pack</a><a href="test.html">Run the 60 vs 30 day test</a></div>
+    <details class="card how" id="howItWorks" style="margin-top:1rem">
+      <summary><b>How this works and its limits</b></summary>
+      <ul class="small">
+        <li><b>Read from Maya's files</b> <span class="badge">from file</span>: her bank statements (opening balance, rent, loan, usual money in and out),
+          the Steamline email (kg per month, first delivery, payment terms), supplier price lists, her current café price, bank holidays, and her emails
+          (checked for bank-detail change requests). Each figure links to the file and line it came from.</li>
+        <li><b>Assumed</b> <span class="badge assume">&#9888; Assumption</span>: the price per kg for Steamline, green-coffee cost, roasting loss, other costs per kg,
+          carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. You can change all of these.</li>
+        <li><b>What this tool can't know</b>: whether Maya can actually roast that much coffee (roasting capacity and staff),
+          whether Steamline will pay on time (the buyer's ability to pay), and when VAT is really paid or reclaimed (VAT timing).</li>
+        <li><b>It doesn't decide anything.</b> It is a draft for Fiona to check, and nothing is sent anywhere.</li>
+        <li><b>Your data stays in your browser.</b> The zip is read on this computer only and never uploaded. Fiona's decisions are saved in this browser only.
+          Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the Chart.js chart library and,
+          if you start a voice chat, the ElevenLabs SDK.</li>
+      </ul>
+    </details>
+  </section>
 
-<section class="card" style="margin-top:1rem" aria-labelledby="voiceTitle">
-  <h3 id="voiceTitle">Ask by voice (optional)</h3>
-  <p class="small note">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
-    The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
-  <label for="agentId">ElevenLabs agent ID</label>
-  <input type="text" id="agentId" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%">
-  <div id="voicePanel" class="hidden" style="margin-top:.6rem">
-    <button type="button" id="voiceStart">Start talking</button>
-    <button type="button" id="voiceStop" disabled>Stop</button>
-    <span id="voiceStatus" role="status" class="small">Not connected.</span>
-    <ol id="voiceLog" class="small"></ol>
+  <div id="flow" class="hidden">
+    <section class="step" id="step1" aria-labelledby="h1"><h2 id="h1" tabindex="-1"><span class="num">1</span> Question</h2><div id="question"></div></section>
+    <section class="step" id="step2" aria-labelledby="h2"><h2 id="h2"><span class="num">2</span> What I read</h2><div class="card"><ul class="read" id="read"></ul></div></section>
+    <section class="step" id="step3" aria-labelledby="h3"><h2 id="h3"><span class="num">3</span> Answer</h2>
+      <div id="verdict"></div>
+      <div class="grid" id="cards" style="margin-top:1rem"></div>
+      <div class="card" style="margin-top:1rem">
+        <h3 style="margin:0">Bank balance, day by day</h3>
+        <div class="chartbox" id="chartBox"><canvas id="chart" role="img" aria-label="Line chart of the daily bank balance for three scenarios. The same information is in the summary below the chart."></canvas></div>
+        <div id="chartSummary" class="small"></div>
+        <button type="button" class="btn ghost" id="tableToggle" aria-expanded="false" aria-controls="chartTable">Show as table</button>
+        <div class="tablewrap hidden" id="chartTable"></div>
+      </div>
+    </section>
+    <section class="step" id="step4" aria-labelledby="h4"><h2 id="h4"><span class="num">4</span> What I'm not sure about</h2>
+      <p class="muted" style="margin-top:0">These numbers are <b>not</b> in the files. They are sorted by how much they move the lowest balance on 60-day terms. Confirm each one, or change it and then confirm.</p>
+      <div id="assumptions"></div>
+      <div class="card" style="margin-top:1rem"><h3 style="margin-top:0;font-size:1rem">Also worth checking</h3><ul class="other" id="other"></ul></div>
+      <div class="card" style="margin-top:1rem">
+        <details class="log" id="logBox"><summary>Decision log</summary><ol id="log" reversed></ol></details>
+        <button type="button" class="btn ghost" id="resetBtn" style="margin-top:.6rem">Clear all decisions</button>
+      </div>
+    </section>
+    <section class="step" id="step5" aria-labelledby="h5"><h2 id="h5"><span class="num">5</span> Spotted for the accountant</h2>
+      <p class="muted" style="margin-top:0">Not part of the client's question, but found while reading the files.</p>
+      <div id="spotted"></div>
+    </section>
+    <section class="step" id="step6" aria-labelledby="h6"><h2 id="h6"><span class="num">6</span> Answer for the client</h2><div id="mayaAnswer"></div></section>
   </div>
-</section>
 
-<div id="app" class="hidden">
-  <h2>The answer</h2>
-  <p><span class="status draft" id="checkStatus" role="status">Draft – not checked by Fiona</span></p>
-  <div class="answer" id="answer"></div>
+  <section class="step card" aria-labelledby="voiceTitle">
+    <h2 id="voiceTitle" style="font-size:1.1rem">Ask by voice (optional)</h2>
+    <p class="small muted">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
+      The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
+    <div class="a-row"><label for="agentId">ElevenLabs agent ID</label>
+      <input type="text" id="agentId" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%"></div>
+    <div id="voicePanel" class="hidden actions" style="margin-top:.6rem">
+      <button type="button" class="btn" id="voiceStart">Start talking</button>
+      <button type="button" class="btn ghost" id="voiceStop" disabled>Stop</button>
+      <span id="voiceStatus" role="status" class="small">Not connected.</span>
+    </div>
+    <ol id="voiceLog" class="small"></ol>
+  </section>
+</main>
 
-  <h2>Three scenarios</h2>
-  <div class="cards" id="cards"></div>
+<div id="scrim" hidden></div>
+<aside id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden>
+  <header><div><p class="eyebrow" id="panelKind">Source</p><h2 id="panelTitle"></h2></div><button type="button" class="btn ghost" id="panelClose">Close</button></header>
+  <div id="panelBody"></div>
+</aside>
 
-  <h2>Bank balance week by week</h2>
-  <div class="legend small" id="legend"></div>
-  <div id="chart"></div>
-  <table id="compare"></table>
-
-  <h2>Week-by-week detail</h2>
-  <p class="small note">Choose a scenario, then click a week to see every payment in it and where it comes from.</p>
-  <label for="detailScenario">Scenario</label> <select id="detailScenario"></select>
-  <table id="detail"></table>
-
-  <h2>Assumptions <span class="tag a">assumption</span></h2>
-  <p class="small note">These numbers are <b>not</b> in Maya's files. Change any of them and the page recalculates straight away.</p>
-  <div class="assume" id="assumptions"></div>
-
-  <h2>Needs Fiona's check</h2>
-  <p class="small note">Fiona confirms or changes each assumption. Her decisions are saved in this browser only (nothing is sent anywhere,
-    and nothing is decided automatically). Changing a confirmed number means it needs confirming again.</p>
-  <h3>Assumptions to confirm</h3>
-  <ol id="fionaChecks"></ol>
-  <h3>Other points to check</h3>
-  <ol id="fiona"></ol>
-  <h3>Decision log</h3>
-  <table id="fionaLog"></table>
-  <p><button type="button" id="fionaReset">Clear Fiona's decisions and log</button></p>
-
-  <h2>Figures taken from the files <span class="tag f">from file</span></h2>
-  <table id="sources"></table>
-</div>
-
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+<script src="js/config.js"></script>
 <script src="js/forecast.js"></script>
-<script>
-const F = window.Forecast;
-let pack = null, A = {};
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmtSrc = (s) => !s ? "" : s === "assumption" ? '<span class="tag a">assumption</span>' : s === "calc" ? '<span class="tag c">calculated</span>'
-  : `<span class="tag f">from file</span> <span class="src">${esc(s.file)}${/^\d/.test(s.line) ? ", line " + esc(s.line) : ", " + esc(s.line)}</span>${s.note ? `<br><span class="quote">“${esc(s.note)}”</span>` : ""}`;
-
-const SCENARIOS = () => [
-  { key: "none", name: "No deal", deal: false, termsDays: 0, colour: "#6b7280" },
-  { key: "t60", name: `Deal, paid in ${pack.offer.termsDays.value} days`, deal: true, termsDays: pack.offer.termsDays.value, colour: "#dc2626" },
-  { key: "t30", name: "Deal, paid in 30 days", deal: true, termsDays: 30, colour: "#2563eb" },
-];
-
-// Every number that is NOT in the files. Defaults are starting points only.
-function assumptionDefs() {
-  const g = pack.green.rows[0];
-  return [
-    { key: "pricePerKg", label: "Price per kg Maya will offer Steamline (£)", def: pack.archRivalPrice ? pack.archRivalPrice.value : 0, step: 0.05,
-      hint: pack.archRivalPrice ? `Starting value = what cafés pay now for Arch Rival: ${fmtSrc(pack.archRivalPrice.source)}` : "No café price found in the invoices.",
-      fiona: (v) => `Will Maya quote ${F.money(v)}/kg? Steamline wants one price fixed for 12 months, so a bulk discount or a cost rise hits every week.` },
-    { key: "greenPricePerKg", label: "Green (unroasted) coffee cost per kg (£)", def: g.price, step: 0.05,
-      hint: `Starting value = cheapest Bluebell lot (${esc(g.code)}). Arch Rival's recipe isn't in the files. Bluebell lots: ` +
-        pack.green.rows.map((r) => `${esc(r.code)} ${F.money(r.price)}`).join(", ") + ` — ${fmtSrc(pack.green.rows[0].source)}`,
-      fiona: (v) => `Is ${F.money(v)}/kg right for the green beans in Arch Rival from January?` },
-    { key: "roastLossPct", label: "Weight lost in roasting (%)", def: 15, step: 0.5,
-      hint: "Placeholder. 1 kg roasted needs 1 ÷ (1 − loss) kg of green beans.",
-      fiona: (v) => `Does Arch Rival lose about ${v}% of its weight when roasted?` },
-    { key: "otherCostPerKg", label: "Other cost per kg roasted: energy, extra hours, delivery (£)", def: 1.5, step: 0.1,
-      hint: "Placeholder. Paid in the same week as each delivery.",
-      fiona: (v) => `What does each extra kg really cost in gas/electricity, staff time and delivery to Vauxhall? (using ${F.money(v)}/kg)` },
-    { key: "kgPerCarton", label: "1 kg bags per shipping carton", def: 12, step: 1,
-      hint: "Placeholder. Used with Pressmark's carton price.",
-      fiona: (v) => `How many 1 kg bags fit in one Pressmark shipping carton? (using ${v})` },
-    { key: "buyDaysBefore", label: "Days before each delivery that beans & packaging are bought", def: 7, step: 1,
-      hint: `Supplier bills are then paid ${pack.profile.supplierTermsDays.value} days later (from the files).`,
-      fiona: (v) => `How far ahead does Maya buy green coffee and bags? (using ${v} days)` },
-    { key: "invoiceDelayDays", label: "Days after delivery that Maya invoices Steamline", def: 0, step: 1,
-      hint: "0 = an invoice on each delivery day. The payment clock starts at the invoice.",
-      fiona: (v) => `Will Maya invoice every delivery on the day (using ${v} days' delay), or once a month? Monthly invoicing would push cash in later.` },
-    { key: "baselineWeeklyIn", label: "Usual money in per week, without Steamline (£)", def: +pack.baseline.weeklyIn.value.toFixed(2), step: 50,
-      hint: `Starting value = average of the bank CSVs: ${fmtSrc(pack.baseline.weeklyIn.source)}`,
-      fiona: (v) => `Will December to March sales look like September to November (${F.money(v)} a week)? Christmas and January can be very different.` },
-    { key: "baselineWeeklyOut", label: "Usual costs per week, excluding rent & loan (£)", def: +pack.baseline.weeklyOut.value.toFixed(2), step: 50,
-      hint: `Starting value = average of the bank CSVs: ${fmtSrc(pack.baseline.weeklyOut.source)}. Rent and loan are added on their real dates instead.`,
-      fiona: (v) => `Usual costs are averaged at ${F.money(v)} a week, so lumpy bills (VAT for the quarter to 30 November, due in January; card bill on the 5th; big green-coffee bills) are not on their real dates.` },
-    { key: "buffer", label: "Lowest bank balance Maya is comfortable with (£)", def: 0, step: 500,
-      hint: "Used only for the yes/no answer.",
-      fiona: (v) => `What is the smallest balance Maya wants to keep for safety? (using ${F.money0(v)})` },
-  ];
-}
-
-const LIMITS = { roastLossPct: [0, 99], kgPerCarton: [1, Infinity], buffer: [-Infinity, Infinity] };
-function renderAssumptions() {
-  const box = $("assumptions");
-  box.innerHTML = "";
-  for (const d of assumptionDefs()) {
-    if (!(d.key in A)) A[d.key] = d.def;
-    const [lo, hi] = LIMITS[d.key] || [0, Infinity];
-    box.insertAdjacentHTML("beforeend", `<label for="a_${d.key}"><span class="tag a">assumption</span> ${esc(d.label)}</label>
-      <input type="number" id="a_${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(lo) ? ` min="${lo}"` : ""}${isFinite(hi) ? ` max="${hi}"` : ""}>
-      <div class="hint small note">${d.hint}</div>`);
-    $("a_" + d.key).addEventListener("input", (e) => {
-      const v = parseFloat(e.target.value), ok = !isNaN(v) && v >= lo && v <= hi;
-      e.target.style.outline = ok ? "" : "2px solid #dc2626";
-      e.target.title = ok ? "" : `Not used: must be between ${lo} and ${hi}`;
-      if (ok) { A[d.key] = v; recalc(); }
-    });
-    $("a_" + d.key).addEventListener("change", () => { if (A[d.key] !== loadChecks().confirmed[d.key]) { logDecision(d, "Changed"); renderChecks(); } });
-  }
-}
-
-function recalc() {
-  const inp = F.makeInputs(pack, A);
-  const results = SCENARIOS().map((s) => ({ ...s, r: F.forecast(inp, s) }));
-  window.lastResults = results;
-  renderCards(results); renderAnswer(results); renderChart(results); renderCompare(results); renderDetail(results); renderFiona();
-}
-
-function renderCards(results) {
-  $("cards").innerHTML = results.map(({ key, name, r }) => `<div class="card"><h3>${esc(name)}</h3>
-    <div class="small note">Lowest balance (end of any day)</div>
-    <div class="big ${r.lowest.low < A.buffer ? "neg" : "pos"}">${F.money0(r.lowest.low)}</div>
-    <div class="small">in the week of <b>${F.prettyDate(r.lowest.start)}</b> (on ${F.prettyDate(r.lowest.lowDate)})</div>
-    <div class="small" style="margin-top:.5rem">First Steamline payment: <b>${r.firstReceipt ? F.prettyDate(r.firstReceipt) : "none (no deal)"}</b></div>
-    ${key === "t60" ? `<p class="small" id="breakEven">${breakEvenSentence()}</p>` : ""}</div>`).join("");
-}
-
-// Lowest balance in the 60-day scenario if green coffee cost a different amount per kg.
-function lowestAt60(greenPricePerKg) {
-  const s = SCENARIOS()[1];
-  return F.forecast(F.makeInputs(pack, { ...A, greenPricePerKg }), s).lowest.low;
-}
-// Green-coffee cost per kg at which the 60-day lowest balance first drops below £0 (higher cost = lower balance).
-function breakEvenSentence() {
-  if (lowestAt60(0) < 0) return "Even if green coffee were free, the lowest balance on 60-day terms would still be below £0.";
-  let lo = 0, hi = 1000;
-  if (lowestAt60(hi) >= 0) return "The lowest balance on 60-day terms stays above £0 for any green-coffee cost up to £1,000 per kg.";
-  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (lowestAt60(mid) < 0) hi = mid; else lo = mid; }
-  const now = A.greenPricePerKg;
-  return `On 60-day terms the lowest balance drops below £0 once green coffee costs more than about <b>${F.money(lo)} per kg</b>` +
-    (now > lo ? ` — so at your assumed ${F.money(now)} it is already below £0.` : ` (you assumed ${F.money(now)}).`);
-}
-
-function renderAnswer(results) {
-  const [none, d60, d30] = results.map((x) => x.r);
-  const gap = (r) => Math.max(0, A.buffer - r.lowest.low);
-  const line = (x) => `<b>${esc(x.name)}:</b> lowest ${F.money0(x.r.lowest.low)} in the week of ${F.prettyDate(x.r.lowest.start)} (on ${F.prettyDate(x.r.lowest.lowDate)})` +
-    (gap(x.r) > 0 ? ` — about <b>${F.money0(gap(x.r))}</b> short of the ${F.money0(A.buffer)} safety level.` : " — stays above the safety level.");
-  const verdict = gap(d60) > 0
-    ? `Maya, on these numbers you <b>can't</b> take Steamline on ${pack.offer.termsDays.value}-day terms without about <b>${F.money0(gap(d60))}</b> of extra cash (an overdraft, a loan, or better terms). You pay for beans and bags ${pack.profile.supplierTermsDays.value} days after buying them, but Steamline's first payment only arrives on ${F.prettyDate(d60.firstReceipt)}.`
-    : `Maya, on these numbers you <b>can</b> take Steamline on ${pack.offer.termsDays.value}-day terms: your balance stays at or above ${F.money0(A.buffer)}. The lowest point is ${F.money0(d60.lowest.low)} in the week of ${F.prettyDate(d60.lowest.start)}.`;
-  $("answer").innerHTML = `<p>${verdict}</p><ul>${results.map((x) => `<li>${line(x)}</li>`).join("")}</ul>
-    <p class="small"><b>What I assumed:</b> the yellow <span class="tag a">assumption</span> numbers below, especially your price per kg (${F.money(A.pricePerKg)}) and the cost of each kg.<br>
-    <b>What I can't tell:</b> Arch Rival's recipe, prices from January (both price lists end ${pack.green.validTo ? F.prettyDate(pack.green.validTo.value) : "soon"}), and how December–March sales will go.<br>
-    <b>Fiona will check this before you rely on it.</b></p>`;
-}
-
-function renderChart(results) {
-  const W = 1000, H = 300, P = 50;
-  const weeks = results[0].r.weeks;
-  const all = results.flatMap((x) => x.r.weeks.map((w) => w.closing)).concat([0, pack.opening.value]);
-  const lo = Math.min(...all), hi = Math.max(...all);
-  const x = (i) => P + (i * (W - 2 * P)) / Math.max(1, weeks.length - 1);
-  const y = (v) => H - P + ((lo - v) * (H - 2 * P)) / (hi - lo || 1);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly bank balance chart">`;
-  svg += `<line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#111" stroke-dasharray="4 3"/><text x="${P - 6}" y="${y(0) + 4}" font-size="11" text-anchor="end">£0</text>`;
-  svg += `<text x="${P - 6}" y="${y(hi) + 4}" font-size="11" text-anchor="end">${F.money0(hi)}</text><text x="${P - 6}" y="${y(lo) + 4}" font-size="11" text-anchor="end">${F.money0(lo)}</text>`;
-  weeks.forEach((w, i) => { if (i % 2 === 0) svg += `<text x="${x(i)}" y="${H - P + 16}" font-size="10" text-anchor="middle">${w.start.slice(8)}/${w.start.slice(5, 7)}</text>`; });
-  for (const r of results) {
-    svg += `<polyline fill="none" stroke="${r.colour}" stroke-width="2.5" points="${r.r.weeks.map((w, i) => `${x(i)},${y(w.closing)}`).join(" ")}"/>`;
-    if (r.r.firstReceipt) { const i = r.r.weeks.findIndex((w) => w.start <= r.r.firstReceipt && w.end >= r.r.firstReceipt); svg += `<circle cx="${x(i)}" cy="${y(r.r.weeks[i].closing)}" r="5" fill="${r.colour}"><title>First Steamline payment ${r.r.firstReceipt}</title></circle>`; }
-  }
-  $("chart").innerHTML = svg + "</svg>";
-  $("legend").innerHTML = results.map((r) => `<span><i style="background:${r.colour}"></i>${esc(r.name)}</span>`).join("") + "<span>● = first Steamline payment</span>";
-}
-
-function renderCompare(results) {
-  const weeks = results[0].r.weeks;
-  let h = `<tr><th>Week starting</th>${results.map((r) => `<th class="n">${esc(r.name)}<br><span class="small note">end-of-week balance</span></th>`).join("")}</tr>`;
-  h += `<tr><td>Opening (${F.prettyDate(pack.opening.date)})</td>${results.map(() => `<td class="n">${F.money0(pack.opening.value)}</td>`).join("")}</tr>`;
-  weeks.forEach((w, i) => {
-    h += `<tr><td>${F.prettyDate(w.start)}</td>${results.map((r) => { const c = r.r.weeks[i]; const isLow = r.r.lowest === c;
-      return `<td class="n ${c.closing < 0 ? "neg" : ""}" ${isLow ? 'style="background:#fef2f2;font-weight:700"' : ""}>${F.money0(c.closing)}${isLow ? " ◀ lowest" : ""}${r.r.firstReceipt && c.start <= r.r.firstReceipt && c.end >= r.r.firstReceipt ? " ●" : ""}</td>`; }).join("")}</tr>`;
-  });
-  $("compare").innerHTML = h;
-}
-
-function renderDetail(results) {
-  const sel = $("detailScenario");
-  if (!sel.options.length) { results.forEach((r, i) => sel.add(new Option(r.name, i))); sel.value = 1; sel.onchange = () => renderDetail(window.lastResults); }
-  const r = results[+sel.value].r;
-  let h = `<tr><th>Week</th><th class="n">Money in</th><th class="n">Money out</th><th class="n">Balance at end of week</th></tr>`;
-  for (const w of r.weeks) {
-    h += `<tr class="${r.lowest === w ? "low" : ""}"><td><details><summary>${F.prettyDate(w.start)} – ${F.prettyDate(w.end)}</summary><table>
-      ${w.items.map((it) => `<tr><td>${F.prettyDate(it.date)}</td><td>${esc(it.label)}</td><td class="n">${F.money(it.amount)}</td><td>${fmtSrc(it.source)}</td></tr>`).join("")}</table></details></td>
-      <td class="n">${F.money0(w.moneyIn)}</td><td class="n">${F.money0(w.moneyOut)}</td><td class="n ${w.closing < 0 ? "neg" : ""}">${F.money0(w.closing)}</td></tr>`;
-  }
-  $("detail").innerHTML = h;
-}
-
-// Fiona's decisions live in localStorage only: { confirmed: { key: value }, log: [{ time, key, label, action, value }] }
-const CHECK_KEY = "larkhall-steamline-fiona-check-v1";
-function loadChecks() {
-  try { const c = JSON.parse(localStorage.getItem(CHECK_KEY)); if (c && typeof c.confirmed === "object" && Array.isArray(c.log)) return c; } catch (e) {}
-  return { confirmed: {}, log: [] };
-}
-function saveChecks(c) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(c)); } catch (e) {} }
-function logDecision(d, action) {
-  const c = loadChecks();
-  if (action === "Confirmed") c.confirmed[d.key] = A[d.key]; else delete c.confirmed[d.key];
-  c.log.push({ time: new Date().toISOString(), key: d.key, label: d.label, action, value: A[d.key] });
-  saveChecks(c);
-}
-const isConfirmed = (c, key) => key in c.confirmed && c.confirmed[key] === A[key];
-
-function renderChecks() {
-  const c = loadChecks(), defs = assumptionDefs();
-  const done = defs.filter((d) => isConfirmed(c, d.key)).length;
-  const all = done === defs.length;
-  $("checkStatus").textContent = all ? `Checked by Fiona – all ${defs.length} assumptions confirmed` : `Draft – not checked by Fiona (${done} of ${defs.length} assumptions confirmed)`;
-  $("checkStatus").className = "status " + (all ? "ok" : "draft");
-  $("fionaChecks").innerHTML = defs.map((d) => {
-    const ok = isConfirmed(c, d.key);
-    return `<li>${d.fiona(A[d.key])}<br>
-      <span class="${ok ? "done" : "todo"}">${ok ? "✓ Confirmed" : "Not confirmed yet"}</span>
-      <button type="button" data-confirm="${d.key}" aria-label="Confirm: ${esc(d.label)}"${ok ? " disabled" : ""}>Confirm</button>
-      <button type="button" data-change="${d.key}" aria-label="Change: ${esc(d.label)}">Change</button></li>`;
-  }).join("");
-  const fmtTime = (t) => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-  $("fionaLog").innerHTML = c.log.length
-    ? `<tr><th>When</th><th>Assumption</th><th>Decision</th><th class="n">Value</th></tr>` +
-      c.log.slice().reverse().map((e) => `<tr><td>${esc(fmtTime(e.time))}</td><td>${esc(e.label)}</td><td>${esc(e.action)}</td><td class="n">${/\(£\)/.test(e.label) ? F.money(+e.value) : esc(e.value)}</td></tr>`).join("")
-    : `<tr><td class="note">No decisions yet.</td></tr>`;
-}
-$("fionaChecks").addEventListener("click", (ev) => {
-  const b = ev.target.closest("button");
-  if (!b) return;
-  const d = assumptionDefs().find((x) => x.key === (b.dataset.confirm || b.dataset.change));
-  if (!d) return;
-  if (b.dataset.confirm) { logDecision(d, "Confirmed"); renderChecks(); $("fionaChecks").querySelector(`[data-change="${d.key}"]`).focus(); }
-  else { logDecision(d, "Asked to change"); renderChecks(); const inp = $("a_" + d.key); inp.scrollIntoView({ block: "center" }); inp.focus(); inp.select(); }
-});
-$("fionaReset").addEventListener("click", () => {
-  if (confirm("Clear all of Fiona's decisions and the log in this browser?")) { localStorage.removeItem(CHECK_KEY); renderChecks(); }
-});
-
-function renderFiona() {
-  renderChecks();
-  const items = [];
-  const vt = pack.green.validTo, pv = pack.packaging.validTo;
-  if (vt) items.push(`Bluebell's green-coffee prices are only agreed until ${F.prettyDate(vt.value)} (${fmtSrc(vt.source)}), but Steamline starts ${F.prettyDate(pack.offer.startDate.value)} and wants a 12-month fixed price.`);
-  if (pv) items.push(`Pressmark's packaging prices are only agreed until ${F.prettyDate(pv.value)} (${fmtSrc(pv.source)}).`);
-  items.push(`PROFILE.md gives ${pack.profile.supplierTermsDays.value}-day terms for green coffee suppliers (${fmtSrc(pack.profile.supplierTermsDays.source)}); Bluebell's own terms aren't written there. Please confirm.`);
-  items.push(`Packaging VAT (${pack.packaging.vatPct.value}%) is counted as cash going out; getting it back on the next VAT return isn't included, which makes the forecast a little cautious.`);
-  items.push(`Steamline wants about ${pack.offer.kgPerMonth.value.toLocaleString("en-GB")} kg a month (${fmtSrc(pack.offer.kgPerMonth.source)}). Can the roaster, Joel and Ana actually make that much?`);
-  $("fiona").innerHTML = items.map((t) => `<li>${t}</li>`).join("");
-}
-
-function renderSources() {
-  const rows = [];
-  const add = (what, value, s) => rows.push(`<tr><td>${esc(what)}</td><td class="n">${value}</td><td>${fmtSrc(s)}</td></tr>`);
-  add("Opening bank balance", `${F.money(pack.opening.value)} on ${F.prettyDate(pack.opening.date)}`, pack.opening.source);
-  pack.monthEnds.forEach((m) => add(`Month-end balance (${m.file.split("/").pop()})`, F.money(m.balance), m.source));
-  add("Rent", `${F.money(pack.profile.rent.value)} on the ${pack.profile.rent.day}${["st","nd","rd"][pack.profile.rent.day - 1] || "th"}`, pack.profile.rent.source);
-  pack.rentRows.forEach((r) => add("  …matches bank payment", `${F.money(r.debit)} on ${F.prettyDate(r.date)}`, { file: r.file, line: String(r.line), note: r.desc }));
-  add("Loan repayment", `${F.money(pack.profile.loan.value)} on the ${pack.profile.loan.day}th`, pack.profile.loan.source);
-  pack.loanRows.forEach((r) => add("  …matches bank payment", `${F.money(r.debit)} on ${F.prettyDate(r.date)}`, { file: r.file, line: String(r.line), note: r.desc }));
-  add("Supplier payment terms", `${pack.profile.supplierTermsDays.value} days`, pack.profile.supplierTermsDays.source);
-  add("Steamline: kg per month", pack.offer.kgPerMonth.value.toLocaleString("en-GB") + " kg", pack.offer.kgPerMonth.source);
-  add("Steamline: kg per week (calculated: × 12 ÷ 52)", ((pack.offer.kgPerMonth.value * 12) / 52).toFixed(1) + " kg", "calc");
-  add("Steamline: first delivery", F.prettyDate(pack.offer.startDate.value), pack.offer.startDate.source);
-  add("Steamline: delivery frequency", "weekly", pack.offer.weekly.source);
-  add("Steamline: payment terms", `${pack.offer.termsDays.value} days from invoice`, pack.offer.termsDays.source);
-  if (pack.offer.cafes) add("Steamline: number of cafés", pack.offer.cafes.value, pack.offer.cafes.source);
-  pack.green.rows.forEach((r) => add(`Green coffee ${r.code}`, F.money(r.price) + "/kg", r.source));
-  pack.packaging.rows.forEach((r) => add(`Packaging ${r.code}`, F.money(r.price), r.source));
-  if (pack.packaging.vatPct) add("VAT on packaging", pack.packaging.vatPct.value + "%", pack.packaging.vatPct.source);
-  if (pack.packaging.termsDays) add("Pressmark payment terms", pack.packaging.termsDays.value + " days", pack.packaging.termsDays.source);
-  if (pack.archRivalPrice) add("Arch Rival price cafés pay now", F.money(pack.archRivalPrice.value) + "/kg", pack.archRivalPrice.source);
-  if (pack.holidaySource) add("Bank holidays (rent/loan move to next working day)", "England & Wales", pack.holidaySource);
-  $("sources").innerHTML = `<tr><th>What</th><th class="n">Value</th><th>Source (file + line)</th></tr>` + rows.join("");
-}
-
-// Voice tool: run the existing forecast with Steamline terms, price and volume; return lowest balance, its date and recovery date.
-function runForecastTool(params) {
-  if (!pack) return "The data pack is not loaded yet. Ask the user to pick the zip file on the page first.";
-  const terms = Number(params && params.customer_terms_days), price = Number(params && params.price_per_kg), kg = Number(params && params.kg_per_month);
-  if (!(terms >= 0 && terms <= 365) || !(price > 0 && price < 1000) || !(kg > 0 && kg < 100000))
-    return "Please give customer_terms_days (0 to 365), price_per_kg in pounds (more than 0) and kg_per_month (more than 0).";
-  const inp = F.makeInputs(pack, { ...A, pricePerKg: price });
-  inp.kgPerMonth = kg;
-  const extra = terms - Math.max(pack.offer.termsDays.value, 30);
-  if (extra > 0) inp.horizonEnd = F.addDays(inp.horizonEnd, Math.ceil(extra / 7) * 7);
-  const r = F.forecast(inp, { deal: true, termsDays: terms });
-  // daily balances, to find the first day after the low point when the balance is back at £0 or more
-  let bal = inp.openingBalance, recovery = null;
-  for (const w of r.weeks) for (const day of [...new Set(w.items.map((x) => x.date))].sort()) {
-    bal = Math.round((bal + w.items.filter((x) => x.date === day).reduce((a, x) => a + x.amount, 0)) * 100) / 100;
-    if (!recovery && day > r.lowest.lowDate && bal >= 0) recovery = day;
-  }
-  const low = r.lowest.low;
-  const result = {
-    customer_terms_days: terms, price_per_kg: F.money(price), kg_per_month: kg,
-    lowest_balance: F.money0(low), lowest_balance_date: F.prettyDate(r.lowest.lowDate),
-    recovery_date: low >= 0 ? "not needed: the balance never goes below £0" : recovery ? F.prettyDate(recovery) : `not within the forecast (ends ${F.prettyDate(inp.horizonEnd)})`,
-    note: "Draft figures using the page's current assumptions. Fiona must check them before Maya relies on them.",
-  };
-  const li = document.createElement("li");
-  li.textContent = `run_forecast(${terms} days, ${F.money(price)}/kg, ${kg.toLocaleString("en-GB")} kg/month) → lowest ${result.lowest_balance} on ${result.lowest_balance_date}; back to £0: ${result.recovery_date}`;
-  $("voiceLog").appendChild(li);
-  return JSON.stringify(result);
-}
-window.runForecastTool = runForecastTool;
-
-const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
-$("agentId").addEventListener("input", showVoice);
-showVoice();
-
-$("zip").addEventListener("change", async (ev) => {
-  const file = ev.target.files[0];
-  $("err").textContent = ""; $("app").classList.add("hidden");
-  if (!file) return;
-  $("status").textContent = "Reading " + file.name + " …";
-  try {
-    pack = await F.loadPack(await file.arrayBuffer());
-    A = {};
-    renderAssumptions(); renderSources(); recalc();
-    $("app").classList.remove("hidden");
-    $("status").textContent = `Read ${file.name}: ${pack.bankRows.length} bank lines, the Steamline email, ${pack.green.rows.length + pack.packaging.rows.length} price-list lines.`;
-  } catch (e) {
-    console.error(e);
-    $("status").textContent = "";
-    $("err").textContent = "Could not read the zip: " + e.message;
-  }
-});
-</script>
+<script src="js/app.js"></script>
 <script type="module">
 // Official ElevenLabs JS SDK, loaded only when someone starts a voice chat, so the page works without it.
 const $ = (id) => document.getElementById(id);

@@ -124,7 +124,21 @@
     const cafes = findInLines(lines, /all\s+(\d+)\s+\w+\s+cafes/i, file);
     const startMonth = MONTHS.indexOf(start.m[2].toLowerCase());
     const startYear = startMonth < emailMonth ? emailYear + 1 : emailYear;
+    const replyBy = findInLines(lines, /\bby\s+(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\b/i, file);
+    const dateOf = (r) => { const mo = MONTHS.indexOf(r.m[2].toLowerCase()); return `${mo < emailMonth ? emailYear + 1 : emailYear}-${String(mo + 1).padStart(2, "0")}-${String(+r.m[1]).padStart(2, "0")}`; };
+    // the forwarder's own words: first text after the headers, before the forwarded message
+    const bodyStart = lines.findIndex((l) => l.text.trim() === "") + 1;
+    const fwdAt = lines.findIndex((l, i) => i >= bodyStart && /forwarded message/i.test(l.text));
+    const own = lines.slice(bodyStart, fwdAt < 0 ? bodyStart + 1 : fwdAt).filter((l) => l.text.trim());
+    const fromHdr = (i0) => lines.slice(i0).find((l) => /^From:\s*/i.test(l.text));
+    const forwarder = fromHdr(0), original = fwdAt >= 0 ? fromHdr(fwdAt) : null;
+    const lineSrc = (l) => src(file, l.start === l.end ? `${l.start}` : `${l.start}–${l.end}`, l.text.trim());
     return {
+      comment: own.length ? { value: own.map((l) => l.text.trim()).join(" "), source: lineSrc(own[0]) } : null,
+      forwardedBy: forwarder ? { value: forwarder.text.replace(/^From:\s*/i, "").replace(/<.*>/, "").trim(), source: lineSrc(forwarder) } : null,
+      originalFrom: original ? { value: original.text.replace(/^From:\s*/i, "").replace(/<.*>/, "").trim(), source: lineSrc(original) } : null,
+      sentOn: { value: `${emailYear}-${String(emailMonth + 1).padStart(2, "0")}-${String(+dateHdr.m[1]).padStart(2, "0")}`, source: dateHdr.source },
+      replyBy: replyBy ? { value: dateOf(replyBy), source: replyBy.source } : null,
       kgPerMonth: { value: num(kg.m[1]), source: kg.source },
       startDate: { value: `${startYear}-${String(startMonth + 1).padStart(2, "0")}-${String(+start.m[1]).padStart(2, "0")}`, source: start.source },
       termsDays: { value: +terms.m[1], source: terms.source },
@@ -238,8 +252,73 @@
     return best;
   };
 
+  // ---------- Emails: spot bank-detail change requests from look-alike domains ----------
+  const lineSpec = (l) => (l.start === l.end ? `${l.start}` : `${l.start}–${l.end}`);
+  F.parseEml = function (raw, file) {
+    const lines = F.emailLines(raw);
+    const blank = lines.findIndex((l) => l.text.trim() === "");
+    const head = lines.slice(0, blank < 0 ? lines.length : blank);
+    const hdr = (name) => { const l = head.find((x) => new RegExp(`^${name}:`, "i").test(x.text)); return l ? { value: l.text.replace(/^[^:]+:\s*/, "").trim(), source: src(file, lineSpec(l), l.text.trim()) } : null; };
+    const from = hdr("From"), date = hdr("Date"), subject = hdr("Subject");
+    const address = from ? ((from.value.match(/<([^>]+)>/) || [null, from.value])[1]).trim().toLowerCase() : "";
+    const d = date ? new Date(date.value) : null;
+    // body text only: skip MIME headers and base64 attachment lines
+    const body = lines.slice(blank + 1).filter((l) => l.text.trim() && !/^[A-Za-z0-9+/=]{40,}$/.test(l.text.trim()) && !/^(--|Content-|MIME-Version)/i.test(l.text.trim()));
+    return { file, from, subject, date, address, domain: address.split("@")[1] || "", name: from ? from.value.replace(/<.*>/, "").replace(/"/g, "").trim() : "",
+      iso: d && !isNaN(d) ? d.toISOString() : "", body, line: (l) => src(file, lineSpec(l), l.text.trim()) };
+  };
+
+  F.editDistance = function (a, b) {
+    const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return dp[a.length][b.length];
+  };
+
+  const BANK_CHANGE = /\b(update|change|new|amend)\w*\b.{0,60}\b(bank|payment|account)\s+details\b/i;
+  const ACCOUNT_LINE = /\b(sort\s*code|account\s*(number|no)|iban)\b/i;
+  const PHONE = /(?:\+44\s?\d{2,4}|\b0\d{2,4})[\s-]?\d{3,4}[\s-]?\d{3,4}\b/;
+
+  // A request to change bank details, sent from a domain 1-2 characters away from a domain that wrote earlier.
+  F.findLookalikeBankChanges = function (emails) {
+    const domains = [...new Set(emails.map((e) => e.domain).filter(Boolean))];
+    const out = [];
+    for (const e of emails) {
+      const ask = e.body.find((l) => BANK_CHANGE.test(l.text));
+      const details = e.body.filter((l) => ACCOUNT_LINE.test(l.text));
+      if (!ask || !details.length || !e.domain) continue;
+      for (const d of domains) {
+        const distance = F.editDistance(d, e.domain);
+        if (d === e.domain || distance < 1 || distance > 2) continue;
+        const earlier = emails.filter((x) => x.domain === d && x.iso && x.iso < e.iso).sort((a, b) => (a.iso < b.iso ? 1 : -1));
+        if (!earlier.length) continue;
+        const withPhone = earlier.find((x) => x.body.some((l) => PHONE.test(l.text)));
+        const genuine = withPhone || earlier[0];
+        const phoneLine = withPhone ? withPhone.body.find((l) => PHONE.test(l.text)) : null;
+        const usual = earlier.map((x) => { const l = x.body.find((y) => ACCOUNT_LINE.test(y.text)); return l ? x.line(l) : null; }).find(Boolean);
+        out.push({
+          id: `${e.file}|${d}`, lookalikeDomain: e.domain, usualDomain: d, distance,
+          request: { file: e.file, name: e.name, from: e.from, subject: e.subject, date: e.date, ask: e.line(ask), details: details.map(e.line) },
+          genuine: { file: genuine.file, name: genuine.name, from: genuine.from, subject: genuine.subject, date: genuine.date },
+          phone: phoneLine ? { value: phoneLine.text.match(PHONE)[0], source: withPhone.line(phoneLine) } : null,
+          usualDetails: usual || null,
+        });
+      }
+    }
+    return out;
+  };
+
   // ---------- Load everything from the pack zip ----------
-  F.loadPack = async function (buf, client = "larkhall") {
+  F.config = (client) => {
+    const cfg = typeof client === "object" && client ? client : (root.CLIENT_CONFIGS || {})[client || root.DEFAULT_CLIENT];
+    if (!cfg) throw new Error("No client settings found. Make sure js/config.js is loaded before js/forecast.js.");
+    return cfg;
+  };
+
+  F.loadPack = async function (buf, client) {
+    const cfg = F.config(client);
+    const P = cfg.paths;
     const z = F.readZip(buf);
     const names = Object.keys(z);
     const text = async (n, enc = "utf-8") => new TextDecoder(enc).decode(await F.zipBytes(buf, z[n]));
@@ -247,7 +326,7 @@
     const need = (re, what) => { const p = pick(re); if (!p.length) throw new Error(`Could not find ${what} in the zip`); return p; };
 
     // Bank CSVs
-    const bankFiles = need(new RegExp(`^clients/${client}/bank/.*\\.csv$`, "i"), "the bank CSVs");
+    const bankFiles = need(P.bank, "the bank CSVs");
     const bankRows = [];
     for (const f of bankFiles) bankRows.push(...F.parseBankCsv(await text(f, "windows-1252"), f));
     bankRows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -255,32 +334,37 @@
     const lastRow = bankRows[bankRows.length - 1];
 
     // Profile, offer email, price lists, invoices, bank holidays
-    const profileFile = need(new RegExp(`^clients/${client}/PROFILE\\.md$`, "i"), "PROFILE.md")[0];
+    if (!z[P.profile]) throw new Error(`Could not find ${P.profile} in the zip`);
+    const profileFile = P.profile;
     const profile = F.parseProfile(await text(profileFile), profileFile);
-    const emailFile = names.filter((n) => new RegExp(`^this-week/${client}/email/.*\\.eml$`, "i").test(n)).find((n) => /steamline/i.test(n));
-    if (!emailFile) throw new Error("Could not find the Steamline email in this-week/");
+    const emailFile = need(P.offerEmail, `the ${cfg.buyer} email`)[0];
     const offer = F.parseOfferEmail(await text(emailFile), emailFile);
 
-    const priceFiles = need(new RegExp(`^clients/${client}/price-lists/.*\\.pdf$`, "i"), "the price lists");
-    const greenFile = priceFiles.find((n) => /bluebell/i.test(n));
-    const packFile = priceFiles.find((n) => /pressmark/i.test(n));
-    const green = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[greenFile])), greenFile, /^BB-[A-Z]+-[A-Z]+$/);
-    const packaging = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[packFile])), packFile, /^PM-[A-Z0-9]+-[A-Z0-9]+$/);
+    const priceFiles = need(P.priceLists, "the price lists");
+    const greenFile = priceFiles.find((n) => cfg.green.file.test(n));
+    const packFile = priceFiles.find((n) => cfg.packaging.file.test(n));
+    if (!greenFile || !packFile) throw new Error("Could not find both price lists (green coffee and packaging) in the zip");
+    const green = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[greenFile])), greenFile, cfg.green.code);
+    const packaging = F.parsePriceList(await F.pdfTextItems(await F.zipBytes(buf, z[packFile])), packFile, cfg.packaging.code);
 
     const invoices = [];
-    for (const f of pick(new RegExp(`^clients/${client}/sales-invoices/.*\\.pdf$`, "i"))) invoices.push({ file: f, items: await F.pdfTextItems(await F.zipBytes(buf, z[f])) });
-    const archRivalPrice = F.findInvoicePrice(invoices, /^Arch Rival Espresso Blend \(1 kg\)$/i);
+    for (const f of pick(P.salesInvoices)) invoices.push({ file: f, items: await F.pdfTextItems(await F.zipBytes(buf, z[f])) });
+    const archRivalPrice = F.findInvoicePrice(invoices, cfg.productInvoiceLine);
+
+    const emails = [];
+    for (const f of pick(P.emails)) emails.push(F.parseEml(await text(f), f));
+    const spotted = F.findLookalikeBankChanges(emails);
 
     let holidays = new Set(), holidaySource = null;
-    if (z["reference/bank-holidays.json"]) {
-      const j = JSON.parse(await text("reference/bank-holidays.json"));
-      holidays = new Set(j["england-and-wales"].events.map((e) => e.date));
-      holidaySource = src("reference/bank-holidays.json", "england-and-wales events");
+    if (P.bankHolidays && z[P.bankHolidays]) {
+      const j = JSON.parse(await text(P.bankHolidays));
+      holidays = new Set(j[cfg.holidayRegion].events.map((e) => e.date));
+      holidaySource = src(P.bankHolidays, `${cfg.holidayRegion} events`);
     }
 
     // Suggested baseline: average weekly money in / out over the bank CSVs, leaving out rent and loan (modelled separately).
-    const isRent = (r) => /STOCKWELL ARCHES.*RENT/i.test(r.desc) && r.debit > 0;
-    const isLoan = (r) => /ALDERWAY/i.test(r.desc) && r.debit > 0;
+    const isRent = (r) => cfg.bank.rent.test(r.desc) && r.debit > 0;
+    const isLoan = (r) => cfg.bank.loan.test(r.desc) && r.debit > 0;
     const weeks = (F.daysBetween(bankRows[0].date, lastRow.date) + 1) / 7;
     const totalIn = bankRows.reduce((a, r) => a + r.credit, 0);
     const totalOut = bankRows.filter((r) => !isRent(r) && !isLoan(r)).reduce((a, r) => a + r.debit, 0);
@@ -288,7 +372,8 @@
     const range = bankFiles.map((f) => f.split("/").pop()).join(", ");
 
     return {
-      client, bankFiles, bankRows, monthEnds, holidays, holidaySource, profile, offer, green, packaging, archRivalPrice,
+      client: cfg.id, config: cfg, files: { profile: profileFile, offer: emailFile, green: greenFile, packaging: packFile, invoices: invoices.map((i) => i.file), emails: emails.map((e) => e.file) },
+      spotted, bankFiles, bankRows, monthEnds, holidays, holidaySource, profile, offer, green, packaging, archRivalPrice,
       rentRows, loanRows,
       opening: { value: lastRow.balance, date: lastRow.date, source: src(lastRow.file, `${lastRow.line}`, "Balance after the last transaction") },
       baseline: {
@@ -390,8 +475,8 @@
       supplierTermsDays: pack.profile.supplierTermsDays.value,
       kgPerMonth: pack.offer.kgPerMonth.value, dealStart: pack.offer.startDate.value,
       bagKg: 1,
-      bagPricePer1000: F.packagingRow(pack, /^PM-1KG/).price,
-      cartonPricePer100: F.packagingRow(pack, /^PM-SHIP/).price,
+      bagPricePer1000: F.packagingRow(pack, pack.config.packaging.bag).price,
+      cartonPricePer100: F.packagingRow(pack, pack.config.packaging.carton).price,
       packagingVatPct: pack.packaging.vatPct.value,
       ...a,
     };
