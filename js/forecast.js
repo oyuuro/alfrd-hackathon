@@ -330,7 +330,8 @@
     const bags = kgWeek / inp.bagKg;
     const cartons = kgWeek / inp.kgPerCarton;
     const packagingCost = ((bags * inp.bagPricePer1000) / 1000 + (cartons * inp.cartonPricePer100) / 100) * (1 + inp.packagingVatPct / 100);
-    for (let d = inp.dealStart; d <= end; d = F.addDays(d, 7)) {
+    // deliveries just after the horizon can still have bills due inside it (forecast() drops events after the horizon)
+    for (let d = inp.dealStart; d <= F.addDays(end, Math.max(0, inp.buyDaysBefore)); d = F.addDays(d, 7)) {
       const invoice = F.addDays(d, inp.invoiceDelayDays);
       add(F.addDays(invoice, scenario.termsDays), kgWeek * inp.pricePerKg, "steamline-receipt",
         `Steamline pays for ${F.prettyDate(d)} delivery (${kgWeek.toFixed(1)} kg × ${F.money(inp.pricePerKg)}), ${scenario.termsDays} days after invoice`, "calc");
