@@ -89,6 +89,24 @@
     try { state = JSON.parse(localStorage.getItem(KEY())); } catch (e) { state = null; }
     state = state && typeof state === "object" ? state : {};
     state.values = state.values || {}; state.confirmed = state.confirmed || {}; state.log = state.log || []; state.spotted = state.spotted || {};
+    importLegacy();
+  }
+  // Decisions saved by the earlier version of this page ({ confirmed: { key: value }, log: [...] }) are copied in once.
+  function importLegacy() {
+    if (!cfg.legacyCheckKey || state.legacyImported) return;
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(cfg.legacyCheckKey)); } catch (e) { old = null; }
+    state.legacyImported = true;
+    if (!old || typeof old.confirmed !== "object" || !Array.isArray(old.log)) { save(); return; }
+    for (const e of old.log) if (e && e.time && e.label) state.log.push({ t: e.time, text: `${e.action} "${e.label}" (${e.value}) – earlier version of the page` });
+    for (const [key, value] of Object.entries(old.confirmed)) {
+      if (typeof value !== "number") continue;
+      const last = old.log.filter((e) => e.key === key && e.action === "Confirmed").pop();
+      state.values[key] = value;
+      state.confirmed[key] = { t: last ? last.time : new Date().toISOString(), value };
+    }
+    state.log.sort((a, b) => (a.t < b.t ? -1 : 1));
+    save();
   }
   const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(state)); } catch (e) { /* storage may be off */ } };
   function log(text) { state.log.push({ t: new Date().toISOString(), text }); save(); renderLog(); }
@@ -97,25 +115,25 @@
   function defs() {
     const d = cfg.assumptionDefaults, g = pack.green.rows[0], who = cfg.owner, buyer = cfg.buyer;
     return [
-      { key: "pricePerKg", name: "the price per kg", label: `Price per kg ${who} will offer ${buyer}`, unit: "£/kg", def: pack.archRivalPrice ? pack.archRivalPrice.value : 0, step: 0.05, min: 0,
+      { key: "pricePerKg", ask: (v) => `Will ${who} quote ${F.money(v)}/kg? ${buyer} wants one price fixed for 12 months, so a bulk discount or a cost rise hits every week.`, name: "the price per kg", label: `Price per kg ${who} will offer ${buyer}`, unit: "£/kg", def: pack.archRivalPrice ? pack.archRivalPrice.value : 0, step: 0.05, min: 0,
         reason: `Starting value: what cafés pay now for ${cfg.product}.`, src: pack.archRivalPrice && pack.archRivalPrice.source },
-      { key: "greenPricePerKg", name: "the green coffee cost", label: "Green (unroasted) coffee cost per kg", unit: "£/kg", def: g.price, step: 0.05, min: 0,
+      { key: "greenPricePerKg", ask: (v) => `Is ${F.money(v)}/kg right for the green beans in ${cfg.product} from January?`, name: "the green coffee cost", label: "Green (unroasted) coffee cost per kg", unit: "£/kg", def: g.price, step: 0.05, min: 0,
         reason: `Starting value: the cheapest lot on the price list (${g.code}). The ${cfg.product} recipe is not in the files.`, src: g.source },
-      { key: "roastLossPct", name: "the roasting loss", label: "Weight lost in roasting", unit: "%", def: d.roastLossPct, step: 0.5, min: 0, max: 99, impactAbs: 2,
+      { key: "roastLossPct", ask: (v) => `Does ${cfg.product} lose about ${v}% of its weight when roasted?`, name: "the roasting loss", label: "Weight lost in roasting", unit: "%", def: d.roastLossPct, step: 0.5, min: 0, max: 99, impactAbs: 2,
         reason: "Not in the files. 1 kg of roasted coffee needs 1 ÷ (1 − loss) kg of green beans." },
-      { key: "otherCostPerKg", name: "the other cost per kg", label: "Other cost per roasted kg (energy, extra hours, delivery)", unit: "£/kg", def: d.otherCostPerKg, step: 0.1, min: 0,
+      { key: "otherCostPerKg", ask: (v) => `What does each extra kg really cost in gas/electricity, staff time and delivery? (using ${F.money(v)}/kg)`, name: "the other cost per kg", label: "Other cost per roasted kg (energy, extra hours, delivery)", unit: "£/kg", def: d.otherCostPerKg, step: 0.1, min: 0,
         reason: "Not in the files. Paid in the week of each delivery." },
-      { key: "kgPerCarton", name: "the number of bags per carton", label: "1 kg bags per shipping carton", unit: "bags", def: d.kgPerCarton, step: 1, min: 1, impactAbs: 2,
+      { key: "kgPerCarton", ask: (v) => `How many 1 kg bags fit in one shipping carton? (using ${v})`, name: "the number of bags per carton", label: "1 kg bags per shipping carton", unit: "bags", def: d.kgPerCarton, step: 1, min: 1, impactAbs: 2,
         reason: "Not in the files. Used with the carton price." },
-      { key: "buyDaysBefore", name: "the buying lead time", label: "Days before each delivery that beans and bags are bought", unit: "days", def: d.buyDaysBefore, step: 1, min: 0, impactAbs: 7,
+      { key: "buyDaysBefore", ask: (v) => `How far ahead does ${who} buy green coffee and bags? (using ${v} days)`, name: "the buying lead time", label: "Days before each delivery that beans and bags are bought", unit: "days", def: d.buyDaysBefore, step: 1, min: 0, impactAbs: 7,
         reason: `Not in the files. Suppliers are then paid ${pack.profile.supplierTermsDays.value} days after buying.`, src: pack.profile.supplierTermsDays.source },
-      { key: "invoiceDelayDays", name: "the invoice delay", label: `Days after each delivery that ${who} sends the invoice`, unit: "days", def: d.invoiceDelayDays, step: 1, min: 0, impactAbs: 7,
+      { key: "invoiceDelayDays", ask: (v) => `Will ${who} invoice every delivery on the day (using ${v} days' delay), or once a month? Monthly invoicing would push cash in later.`, name: "the invoice delay", label: `Days after each delivery that ${who} sends the invoice`, unit: "days", def: d.invoiceDelayDays, step: 1, min: 0, impactAbs: 7,
         reason: `Not in the files. ${buyer}'s payment clock starts on the invoice date.` },
-      { key: "baselineWeeklyIn", name: "the usual weekly money in", label: `Usual money in per week, without ${buyer}`, unit: "£/week", def: Math.round(pack.baseline.weeklyIn.value * 100) / 100, step: 50, min: 0,
+      { key: "baselineWeeklyIn", ask: (v) => `Will December to March sales look like the bank statements (${F.money(v)} a week)? Christmas and January can be very different.`, name: "the usual weekly money in", label: `Usual money in per week, without ${buyer}`, unit: "£/week", def: Math.round(pack.baseline.weeklyIn.value * 100) / 100, step: 50, min: 0,
         reason: "Starting value: the weekly average of the bank statements. December to March may be different.", src: pack.baseline.weeklyIn.source },
-      { key: "baselineWeeklyOut", name: "the usual weekly cost", label: "Usual costs per week (not counting rent and loan)", unit: "£/week", def: Math.round(pack.baseline.weeklyOut.value * 100) / 100, step: 50, min: 0,
+      { key: "baselineWeeklyOut", ask: (v) => `Usual costs are averaged at ${F.money(v)} a week, so lumpy bills (VAT, the card bill, big green-coffee bills) are not on their real dates. Is that close enough?`, name: "the usual weekly cost", label: "Usual costs per week (not counting rent and loan)", unit: "£/week", def: Math.round(pack.baseline.weeklyOut.value * 100) / 100, step: 50, min: 0,
         reason: "Starting value: the weekly average of the bank statements. Lumpy bills such as VAT are spread evenly.", src: pack.baseline.weeklyOut.source },
-      { key: "buffer", name: "the safety level", label: `Lowest bank balance ${who} is comfortable with`, unit: "£", def: d.buffer, step: 500, min: -Infinity, noImpact: true,
+      { key: "buffer", ask: (v) => `What is the smallest balance ${who} wants to keep for safety? (using ${money(v)})`, name: "the safety level", label: `Lowest bank balance ${who} is comfortable with`, unit: "£", def: d.buffer, step: 500, min: -Infinity, noImpact: true,
         reason: "Only used for the yes/no answer. It does not change the forecast." },
     ];
   }
@@ -157,6 +175,36 @@
     const first = events.filter((e) => e.kind === "steamline-receipt").map((e) => e.date).sort()[0];
     return { low: lowOf(series), first };
   }
+
+  // ---------- Voice tool: run the forecast with given terms, price and volume ----------
+  function runForecastTool(params) {
+    if (!pack) return "The data pack is not loaded yet. Ask the user to pick the zip file on the page first.";
+    const terms = Number(params && params.customer_terms_days), price = Number(params && params.price_per_kg), kg = Number(params && params.kg_per_month);
+    if (!(terms >= 0 && terms <= 365) || !(price > 0 && price < 1000) || !(kg > 0 && kg < 100000))
+      return "Please give customer_terms_days (0 to 365), price_per_kg in pounds (more than 0) and kg_per_month (more than 0).";
+    const vin = F.makeInputs(pack, { ...A, pricePerKg: price });
+    vin.kgPerMonth = kg;
+    const extra = terms - Math.max(pack.offer.termsDays.value, cfg.alternativeTermsDays);
+    if (extra > 0) vin.horizonEnd = F.addDays(vin.horizonEnd, Math.ceil(extra / 7) * 7);
+    const r = F.forecast(vin, { deal: true, termsDays: terms });
+    const series = daily(vin, F.buildEvents(vin, { deal: true, termsDays: terms }));
+    const back = series.find((p) => p.date > r.lowest.lowDate && p.bal >= 0);
+    const low = r.lowest.low;
+    const result = {
+      customer_terms_days: terms, price_per_kg: F.money(price), kg_per_month: kg,
+      lowest_balance: money(low), lowest_balance_date: F.prettyDate(r.lowest.lowDate),
+      recovery_date: low >= 0 ? "not needed: the balance never goes below £0" : back ? F.prettyDate(back.date) : `not within the forecast (ends ${F.prettyDate(vin.horizonEnd)})`,
+      note: `Draft figures using the page's current assumptions. ${cfg.accountant} must check them before ${cfg.owner} relies on them.`,
+    };
+    const li = document.createElement("li");
+    li.textContent = `run_forecast(${terms} days, ${F.money(price)}/kg, ${kg.toLocaleString("en-GB")} kg/month) → lowest ${result.lowest_balance} on ${result.lowest_balance_date}; back to £0: ${result.recovery_date}`;
+    $("voiceLog").appendChild(li);
+    return JSON.stringify(result);
+  }
+  window.runForecastTool = runForecastTool;
+  const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
+  $("agentId").addEventListener("input", showVoice);
+  showVoice();
 
   // ---------- Load ----------
   $("zip").addEventListener("change", async (e) => {
@@ -294,8 +342,21 @@
         <div class="small muted">Lowest balance</div>
         <div class="big ${ok ? "" : "neg"}">${money(low)} ${lowCalc(x)}</div>
         <div class="small">on <b>${longDay(x.r.lowest.lowDate)}</b></div>
-        <div class="small" style="margin-top:.6rem">First ${esc(cfg.buyer)} payment: <b>${x.r.firstReceipt ? longDay(x.r.firstReceipt) : "none (no deal)"}</b> ${x.r.firstReceipt ? firstCalc(x) : ""}</div></div>`;
+        <div class="small" style="margin-top:.6rem">First ${esc(cfg.buyer)} payment: <b>${x.r.firstReceipt ? longDay(x.r.firstReceipt) : "none (no deal)"}</b> ${x.r.firstReceipt ? firstCalc(x) : ""}</div>
+        ${x.key === "t60" ? `<p class="small" id="breakEven">${greenBreakEven()}</p>` : ""}</div>`;
     }).join("");
+  }
+
+  // Green-coffee cost per kg at which the 60-day lowest balance first drops below £0 (higher cost = lower balance).
+  function greenBreakEven() {
+    const at = (greenPricePerKg) => lowest60({ greenPricePerKg });
+    if (at(0) < 0) return "Even if green coffee were free, the lowest balance on 60-day terms would still be below £0.";
+    let lo = 0, hi = 1000;
+    if (at(hi) >= 0) return "The lowest balance on 60-day terms stays above £0 for any green-coffee cost up to £1,000 per kg.";
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (at(mid) < 0) hi = mid; else lo = mid; }
+    const now = A.greenPricePerKg;
+    return `On 60-day terms the lowest balance drops below £0 once green coffee costs more than about <b>${F.money(lo)} per kg</b>` +
+      (now > lo ? ` — so at the assumed ${F.money(now)} it is already below £0.` : ` (assumed: ${F.money(now)}).`);
   }
 
   function belowPeriods(series) {
@@ -371,11 +432,11 @@
         <div class="a-head">${assumeBadge}<span class="rank">${d.noImpact ? "Answer setting" : i === 0 ? "#1 – biggest effect" : "#" + (i + 1)}</span><label for="a_${d.key}">${esc(d.label)}</label></div>
         <div class="a-row"><input type="number" id="a_${d.key}" data-key="${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(d.min) ? ` min="${d.min}"` : ""}${d.max != null ? ` max="${d.max}"` : ""} aria-describedby="r_${d.key}">
           <span class="unit">${esc(d.unit)}</span>
-          <button type="button" class="btn" data-confirm="${d.key}" aria-pressed="${ok}">${ok ? "&#10003; Confirmed" : "Confirm"}</button>
-          <button type="button" class="btn ghost" data-change="${d.key}">Change</button>
+          <button type="button" class="btn" data-confirm="${d.key}" aria-pressed="${ok}" aria-label="Confirm: ${esc(d.label)}">${ok ? "&#10003; Confirmed" : "Confirm"}</button>
+          <button type="button" class="btn ghost" data-change="${d.key}" aria-label="Change: ${esc(d.label)}">Change</button>
           <span class="a-state">${ok ? `&#10003; Confirmed by ${esc(cfg.accountant)}, ${esc(time(c.t))}` : changed ? "&#9998; Changed – confirm to lock in" : "&#9675; Not checked yet"}</span></div>
         <span class="err-msg" id="e_${d.key}" role="alert"></span>
-        <p class="reason" id="r_${d.key}">${esc(d.reason)} ${d.src ? badge(d.src) : ""}</p>
+        <p class="reason" id="r_${d.key}">${esc(d.reason)} ${d.src ? badge(d.src) : ""}<br><b>Question for ${esc(cfg.accountant)}:</b> ${esc(d.ask(A[d.key]))}</p>
         ${d.noImpact ? "" : `<p class="impact">Effect: ${deltaTxt} higher or lower moves the lowest ${pack.offer.termsDays.value}-day balance by about <b>${money(x.impact)}</b>.</p>`}
         ${i === 0 ? `<p class="breakeven">${esc(breakEven(x))}</p>` : ""}</div>`;
     }).join("");
@@ -402,7 +463,11 @@
       save(); recalc();
       const again = document.querySelector(`[data-confirm="${d.key}"]`); if (again) again.focus();
     }
-    if (ch) { const el = $("a_" + ch.dataset.change); el.focus(); el.select(); }
+    if (ch) {
+      const d = defs().find((x) => x.key === ch.dataset.change);
+      log(`Asked to change "${d.label}" (now ${fmtVal(d, A[d.key])})`);
+      const el = $("a_" + d.key); el.focus(); el.select();
+    }
   });
   function renderOther() {
     const o = pack.offer, items = [];

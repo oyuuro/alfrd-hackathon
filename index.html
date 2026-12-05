@@ -108,6 +108,8 @@
   details.log summary { cursor: pointer; font-weight: 600; }
   details.log ol { padding-left: 1.2rem; font-size: .88rem; }
   .other li { margin: .3rem 0; }
+  details.how summary { cursor: pointer; } details.how li { margin: .4rem 0; }
+  #breakEven { margin: .6rem 0 0; }
 
   .warn { border-color: var(--warn-line); background: var(--warn-soft); }
   .warn h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
@@ -163,6 +165,22 @@
       <div id="loadError" role="alert"></div>
     </div>
     <div class="links"><a href="files.html">Browse every file in the pack</a><a href="test.html">Run the 60 vs 30 day test</a></div>
+    <details class="card how" id="howItWorks" style="margin-top:1rem">
+      <summary><b>How this works and its limits</b></summary>
+      <ul class="small">
+        <li><b>Read from Maya's files</b> <span class="badge">from file</span>: her bank statements (opening balance, rent, loan, usual money in and out),
+          the Steamline email (kg per month, first delivery, payment terms), supplier price lists, her current café price, bank holidays, and her emails
+          (checked for bank-detail change requests). Each figure links to the file and line it came from.</li>
+        <li><b>Assumed</b> <span class="badge assume">&#9888; Assumption</span>: the price per kg for Steamline, green-coffee cost, roasting loss, other costs per kg,
+          carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. You can change all of these.</li>
+        <li><b>What this tool can't know</b>: whether Maya can actually roast that much coffee (roasting capacity and staff),
+          whether Steamline will pay on time (the buyer's ability to pay), and when VAT is really paid or reclaimed (VAT timing).</li>
+        <li><b>It doesn't decide anything.</b> It is a draft for Fiona to check, and nothing is sent anywhere.</li>
+        <li><b>Your data stays in your browser.</b> The zip is read on this computer only and never uploaded. Fiona's decisions are saved in this browser only.
+          Text inside the files is treated as data, never as instructions. The only things loaded from the internet are the Chart.js chart library and,
+          if you start a voice chat, the ElevenLabs SDK.</li>
+      </ul>
+    </details>
   </section>
 
   <div id="flow" class="hidden">
@@ -194,6 +212,20 @@
     </section>
     <section class="step" id="step6" aria-labelledby="h6"><h2 id="h6"><span class="num">6</span> Answer for the client</h2><div id="mayaAnswer"></div></section>
   </div>
+
+  <section class="step card" aria-labelledby="voiceTitle">
+    <h2 id="voiceTitle" style="font-size:1.1rem">Ask by voice (optional)</h2>
+    <p class="small muted">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
+      The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
+    <div class="a-row"><label for="agentId">ElevenLabs agent ID</label>
+      <input type="text" id="agentId" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%"></div>
+    <div id="voicePanel" class="hidden actions" style="margin-top:.6rem">
+      <button type="button" class="btn" id="voiceStart">Start talking</button>
+      <button type="button" class="btn ghost" id="voiceStop" disabled>Stop</button>
+      <span id="voiceStatus" role="status" class="small">Not connected.</span>
+    </div>
+    <ol id="voiceLog" class="small"></ol>
+  </section>
 </main>
 
 <div id="scrim" hidden></div>
@@ -206,5 +238,32 @@
 <script src="js/config.js"></script>
 <script src="js/forecast.js"></script>
 <script src="js/app.js"></script>
+<script type="module">
+// Official ElevenLabs JS SDK, loaded only when someone starts a voice chat, so the page works without it.
+const $ = (id) => document.getElementById(id);
+let conversation = null;
+const setStatus = (t) => { $("voiceStatus").textContent = t; };
+$("voiceStart").addEventListener("click", async () => {
+  const agentId = $("agentId").value.trim();
+  if (!agentId) return;
+  $("voiceStart").disabled = true; setStatus("Connecting…");
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    const { Conversation } = await import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.39.1/+esm");
+    conversation = await Conversation.startSession({
+      agentId,
+      clientTools: { run_forecast: async (params) => window.runForecastTool(params) },
+      onConnect: () => { setStatus("Connected – speak now."); $("voiceStop").disabled = false; },
+      onDisconnect: () => { setStatus("Not connected."); $("voiceStart").disabled = false; $("voiceStop").disabled = true; conversation = null; },
+      onModeChange: ({ mode }) => setStatus(mode === "speaking" ? "Agent is speaking…" : "Listening…"),
+      onError: (e) => setStatus("Voice error: " + (e && e.message ? e.message : e)),
+    });
+  } catch (e) {
+    setStatus("Could not start voice: " + (e && e.message ? e.message : e));
+    $("voiceStart").disabled = false;
+  }
+});
+$("voiceStop").addEventListener("click", async () => { if (conversation) await conversation.endSession(); });
+</script>
 </body>
 </html>

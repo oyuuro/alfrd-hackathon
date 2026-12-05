@@ -28,6 +28,8 @@
       // Starting values for numbers that are NOT in the files. Fiona confirms or changes each one.
       assumptionDefaults: { roastLossPct: 15, otherCostPerKg: 1.5, kgPerCarton: 12, buyDaysBefore: 7, invoiceDelayDays: 0, buffer: 0 },
       smallerFirstMonthShare: 0.5,
+      // Fiona's decisions saved by the earlier version of the page, imported once
+      legacyCheckKey: "larkhall-steamline-fiona-check-v1",
     },
   };
   root.DEFAULT_CLIENT = "larkhall";
