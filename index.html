@@ -3,124 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keane &amp; Keith pack browser</title>
+<title>Cashflow Check</title>
+<link rel="icon" href="data:,">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
-  h1 { margin-bottom: .2rem; }
-  .note { color: #555; }
-  #status { margin: 1rem 0; font-weight: 600; }
-  details { border: 1px solid #ddd; border-radius: 6px; margin: .5rem 0; padding: .4rem .8rem; }
-  details details { margin-left: .5rem; }
-  summary { cursor: pointer; font-weight: 600; }
-  ul { margin: .4rem 0 .6rem; padding-left: 1.2rem; }
-  li { font-family: ui-monospace, monospace; font-size: .85rem; }
-  .size { color: #888; }
-  .count { color: #888; font-weight: normal; }
+  :root {
+    --accent: #3451b2; --accent-soft: #eef1fb; --accent-dark: #263d8c;
+    --text: #1c2433; --muted: #566175; --line: #e3e7ef; --bg-soft: #f7f8fb;
+    --bad: #a3261b; --bad-soft: #fdf0ee; --good: #1f6f43; --good-soft: #eaf6ef;
+    --warn-soft: #fff6db; --warn-text: #6b4e00; --warn-line: #f0d77a;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #fff; line-height: 1.5; font-size: 16px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .muted { color: var(--muted); } .small { font-size: .875rem; }
+  .hidden { display: none !important; }
+
+  .topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); }
+  .topbar .in { max-width: 980px; margin: 0 auto; padding: .7rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: .5rem; }
+  .brand .dot { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); display: inline-block; }
+  .brand .client { font-weight: 500; color: var(--muted); }
+  .status { font-size: .875rem; font-weight: 600; padding: .3rem .75rem; border-radius: 999px; border: 1px solid; }
+  .status.draft { color: var(--warn-text); background: var(--warn-soft); border-color: var(--warn-line); }
+  .status.checked { color: var(--good); background: var(--good-soft); border-color: #b9dfc8; }
+
+  main { max-width: 980px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  .step { margin: 0 0 2.5rem; scroll-margin-top: 4.5rem; }
+  .step > h2 { display: flex; align-items: center; gap: .65rem; font-size: 1.3rem; margin: 0 0 .9rem; }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .95rem; display: inline-flex; align-items: center; justify-content: center; }
+  .intro h1 { font-size: 1.9rem; margin: .5rem 0 .4rem; letter-spacing: -.01em; }
+  .lead { font-size: 1.08rem; color: var(--muted); max-width: 46rem; margin: 0 0 1.2rem; }
+
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.4rem; background: #fff; box-shadow: 0 1px 2px rgba(28,36,51,.04); }
+  .card + .card { margin-top: 1rem; }
+  .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  .picker label { font-weight: 600; }
+  input[type=file] { font: inherit; }
+  input[type=file]::file-selector-button { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: .6rem 1.1rem; margin-right: .75rem; cursor: pointer; }
+  #loadStatus { font-weight: 600; margin-top: .75rem; }
+  #loadError { color: var(--bad); font-weight: 600; margin-top: .5rem; }
+  .links { margin-top: 1rem; font-size: .9rem; display: flex; gap: 1.25rem; flex-wrap: wrap; }
+
+  .eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; font-weight: 700; color: var(--muted); margin: 0 0 .35rem; }
+  blockquote.maya { margin: .2rem 0 .8rem; font-size: 2rem; font-weight: 700; color: var(--accent-dark); }
+  dl.terms { display: grid; grid-template-columns: max-content 1fr; gap: .55rem 1.25rem; margin: .9rem 0 0; }
+  dl.terms dt { color: var(--muted); }
+  dl.terms dd { margin: 0; font-weight: 600; }
+
+  .badge { display: inline-flex; align-items: center; gap: .25rem; font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.2; padding: .15rem .5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-soft); color: var(--muted); vertical-align: middle; white-space: nowrap; margin-left: .3rem; }
+  button.badge { cursor: pointer; }
+  button.badge:hover { border-color: var(--accent); color: var(--accent); }
+  .badge.calc { background: var(--accent-soft); color: var(--accent-dark); border-color: #d3dbf5; }
+  .badge.assume { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn-line); }
+
+  ul.read { list-style: none; padding: 0; margin: 0; }
+  ul.read > li { display: grid; grid-template-columns: 26px 1fr; gap: .2rem .6rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+  ul.read > li:first-child { border-top: 0; padding-top: 0; }
+  .tick { color: var(--good); font-weight: 800; }
+  ul.read .what { font-size: .92rem; color: var(--muted); }
+  ul.read .what span.item { display: inline-block; margin-right: .9rem; }
+
+  .verdict { display: flex; gap: 1rem; align-items: flex-start; padding: 1.2rem 1.4rem; border-radius: var(--radius); border: 1px solid; }
+  .verdict.bad { background: var(--bad-soft); border-color: #f1c9c3; }
+  .verdict.good { background: var(--good-soft); border-color: #b9dfc8; }
+  .verdict .icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; color: #fff; }
+  .verdict.bad .icon { background: var(--bad); } .verdict.good .icon { background: var(--good); }
+  .verdict h3 { margin: 0 0 .3rem; font-size: 1.2rem; }
+  .verdict p { margin: .2rem 0; }
+  .scen h3 { margin: 0 0 .5rem; font-size: 1rem; }
+  .scen .big { font-size: 1.75rem; font-weight: 750; letter-spacing: -.01em; }
+  .scen .state { font-size: .85rem; font-weight: 700; margin-bottom: .5rem; }
+  .neg { color: var(--bad); } .pos { color: var(--good); }
+  .chartbox { position: relative; height: 340px; margin-top: .5rem; }
+  .btn { font: inherit; font-weight: 600; font-size: .9rem; border-radius: 10px; padding: .5rem .95rem; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  .btn.ghost { background: #fff; color: var(--accent); }
+  .btn[aria-pressed=true] { background: var(--good); border-color: var(--good); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: .45rem .55rem; text-align: left; vertical-align: top; }
+  td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; margin-top: .75rem; }
+
+  .assumption { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; }
+  .assumption + .assumption { margin-top: .75rem; }
+  .assumption.top { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .assumption.ok { background: #fbfdfc; }
+  .a-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+  .a-head label { font-weight: 650; }
+  .a-head .badge { margin-left: 0; }
+  .rank { font-size: .78rem; color: var(--muted); font-weight: 600; }
+  .a-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: .6rem; }
+  .a-row input { font: inherit; width: 9rem; padding: .45rem .6rem; border: 1px solid #c5ccd9; border-radius: 9px; }
+  .a-row input[aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-soft); }
+  .a-row .unit { color: var(--muted); font-size: .9rem; }
+  .a-state { font-size: .86rem; font-weight: 600; }
+  .reason, .impact { margin: .45rem 0 0; font-size: .9rem; color: var(--muted); }
+  .breakeven { margin: .8rem 0 0; padding: .7rem .9rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+  .err-msg { color: var(--bad); font-size: .85rem; font-weight: 600; }
+  details.log summary { cursor: pointer; font-weight: 600; }
+  details.log ol { padding-left: 1.2rem; font-size: .88rem; }
+  .other li { margin: .3rem 0; }
+
+  .warn { border-color: var(--warn-line); background: var(--warn-soft); }
+  .warn h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
+  .domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem; margin: .8rem 0; }
+  .domains > div { background: #fff; border: 1px solid var(--warn-line); border-radius: 10px; padding: .6rem .8rem; }
+  .domains code { font-size: 1rem; font-weight: 700; }
+  .domains mark { background: #ffd9d4; color: var(--bad); border-radius: 3px; padding: 0 1px; }
+  .hold { margin: .8rem 0; padding: .75rem .9rem; background: #fff; border-left: 4px solid var(--bad); border-radius: 8px; font-weight: 700; }
+  .quote { font-style: italic; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+
+  .maya-box { border: 2px solid var(--accent); }
+  .maya-box textarea { width: 100%; min-height: 15rem; font: inherit; font-size: .95rem; padding: .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); resize: vertical; }
+  .opts { padding-left: 1.2rem; } .opts li { margin: .35rem 0; }
+
+  #panel[hidden], #scrim[hidden] { display: none; }
+  #scrim { position: fixed; inset: 0; background: rgba(28,36,51,.35); z-index: 20; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: #fff; z-index: 21; box-shadow: -8px 0 30px rgba(28,36,51,.15); display: flex; flex-direction: column; }
+  #panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+  #panel h2 { font-size: 1.05rem; margin: 0; word-break: break-all; }
+  #panelBody { padding: 1rem 1.25rem 2rem; overflow-y: auto; }
+  pre.file { white-space: pre-wrap; word-break: break-word; font-size: .8rem; background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .2rem; margin: .5rem 0; }
+  pre.file .l { display: block; padding: .1rem .6rem; }
+  pre.file .l.hit { background: #fff3c4; border-left: 3px solid var(--accent); }
+  pre.file .ln { display: inline-block; min-width: 2.8rem; color: var(--muted); user-select: none; }
+
+  @media (max-width: 600px) {
+    .intro h1 { font-size: 1.5rem; } blockquote.maya { font-size: 1.6rem; }
+    dl.terms { grid-template-columns: 1fr; gap: .1rem; } dl.terms dd { margin-bottom: .5rem; }
+    .chartbox { height: 260px; } .card { padding: 1rem; }
+    .badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
+    .topbar .in { padding: .5rem 1rem; gap: .4rem; } .brand .client { display: none; } .status { font-size: .78rem; }
+  }
 </style>
 </head>
 <body>
-<h1>Keane &amp; Keith pack browser</h1>
-<p><a href="steamline.html"><b>Steamline cash forecast for Larkhall &rarr;</b></a></p>
-<p class="note">Pick <code>keane-keith-pack-full.zip</code>. The file is read inside your browser only &mdash; nothing is uploaded anywhere.</p>
-<input type="file" id="zip" accept=".zip">
-<div id="status"></div>
-<div id="out"></div>
+<header class="topbar"><div class="in">
+  <div class="brand"><span class="dot" aria-hidden="true"></span> Cashflow Check <span class="client" id="clientName"></span></div>
+  <div id="checkStatus" class="status draft hidden" role="status" aria-live="polite"></div>
+</div></header>
 
-<script>
-// Reads only the zip's table of contents (the "central directory") - no libraries, no upload.
-function readZipNames(buf) {
-  const v = new DataView(buf);
-  let eocd = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
-    if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error("This does not look like a zip file.");
-  const count = v.getUint16(eocd + 10, true);
-  let p = v.getUint32(eocd + 16, true);
-  const dec = new TextDecoder();
-  const files = [];
-  for (let n = 0; n < count; n++) {
-    if (v.getUint32(p, true) !== 0x02014b50) throw new Error("Zip table of contents is damaged.");
-    const size = v.getUint32(p + 24, true);
-    const nameLen = v.getUint16(p + 28, true);
-    const extraLen = v.getUint16(p + 30, true);
-    const commentLen = v.getUint16(p + 32, true);
-    const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
-    if (!name.endsWith("/")) files.push({ name, size });
-    p += 46 + nameLen + extraLen + commentLen;
-  }
-  return files;
-}
+<main>
+  <section class="step intro" aria-labelledby="introTitle">
+    <h1 id="introTitle">Can the client afford it? A guided cashflow check</h1>
+    <p class="lead">For the accountant: open the client's files, check what was found, confirm the assumptions, then copy a checked answer for the client.</p>
+    <div class="card">
+      <div class="picker">
+        <label for="zip">Client files (the original pack zip)</label>
+        <input type="file" id="zip" accept=".zip">
+      </div>
+      <p class="small muted" style="margin:.6rem 0 0">The zip is read inside this browser only. Nothing is uploaded or sent anywhere. Text in the files is shown as data and never followed as instructions.</p>
+      <div id="loadStatus" role="status" aria-live="polite"></div>
+      <div id="loadError" role="alert"></div>
+    </div>
+    <div class="links"><a href="files.html">Browse every file in the pack</a><a href="test.html">Run the 60 vs 30 day test</a></div>
+  </section>
 
-function fmtSize(b) {
-  return b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
-}
+  <div id="flow" class="hidden">
+    <section class="step" id="step1" aria-labelledby="h1"><h2 id="h1" tabindex="-1"><span class="num">1</span> Question</h2><div id="question"></div></section>
+    <section class="step" id="step2" aria-labelledby="h2"><h2 id="h2"><span class="num">2</span> What I read</h2><div class="card"><ul class="read" id="read"></ul></div></section>
+    <section class="step" id="step3" aria-labelledby="h3"><h2 id="h3"><span class="num">3</span> Answer</h2>
+      <div id="verdict"></div>
+      <div class="grid" id="cards" style="margin-top:1rem"></div>
+      <div class="card" style="margin-top:1rem">
+        <h3 style="margin:0">Bank balance, day by day</h3>
+        <div class="chartbox" id="chartBox"><canvas id="chart" role="img" aria-label="Line chart of the daily bank balance for three scenarios. The same information is in the summary below the chart."></canvas></div>
+        <div id="chartSummary" class="small"></div>
+        <button type="button" class="btn ghost" id="tableToggle" aria-expanded="false" aria-controls="chartTable">Show as table</button>
+        <div class="tablewrap hidden" id="chartTable"></div>
+      </div>
+    </section>
+    <section class="step" id="step4" aria-labelledby="h4"><h2 id="h4"><span class="num">4</span> What I'm not sure about</h2>
+      <p class="muted" style="margin-top:0">These numbers are <b>not</b> in the files. They are sorted by how much they move the lowest balance on 60-day terms. Confirm each one, or change it and then confirm.</p>
+      <div id="assumptions"></div>
+      <div class="card" style="margin-top:1rem"><h3 style="margin-top:0;font-size:1rem">Also worth checking</h3><ul class="other" id="other"></ul></div>
+      <div class="card" style="margin-top:1rem">
+        <details class="log" id="logBox"><summary>Decision log</summary><ol id="log" reversed></ol></details>
+        <button type="button" class="btn ghost" id="resetBtn" style="margin-top:.6rem">Clear all decisions</button>
+      </div>
+    </section>
+    <section class="step" id="step5" aria-labelledby="h5"><h2 id="h5"><span class="num">5</span> Spotted for the accountant</h2>
+      <p class="muted" style="margin-top:0">Not part of the client's question, but found while reading the files.</p>
+      <div id="spotted"></div>
+    </section>
+    <section class="step" id="step6" aria-labelledby="h6"><h2 id="h6"><span class="num">6</span> Answer for the client</h2><div id="mayaAnswer"></div></section>
+  </div>
+</main>
 
-function el(tag, text, cls) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-}
+<div id="scrim" hidden></div>
+<aside id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden>
+  <header><div><p class="eyebrow" id="panelKind">Source</p><h2 id="panelTitle"></h2></div><button type="button" class="btn ghost" id="panelClose">Close</button></header>
+  <div id="panelBody"></div>
+</aside>
 
-function section(title, groups, open) {
-  const d = el("details");
-  d.open = open;
-  const total = Object.values(groups).reduce((a, g) => a + g.length, 0);
-  const s = el("summary", title + " ");
-  s.appendChild(el("span", "(" + total + " files)", "count"));
-  d.appendChild(s);
-  for (const key of Object.keys(groups).sort()) {
-    const g = el("details");
-    const gs = el("summary", key + " ");
-    gs.appendChild(el("span", "(" + groups[key].length + ")", "count"));
-    g.appendChild(gs);
-    const ul = el("ul");
-    for (const f of groups[key].sort((a, b) => a.rest.localeCompare(b.rest))) {
-      const li = el("li", f.rest + " ");
-      li.appendChild(el("span", fmtSize(f.size), "size"));
-      ul.appendChild(li);
-    }
-    g.appendChild(ul);
-    d.appendChild(g);
-  }
-  return d;
-}
-
-document.getElementById("zip").addEventListener("change", async (ev) => {
-  const file = ev.target.files[0];
-  const status = document.getElementById("status");
-  const out = document.getElementById("out");
-  out.innerHTML = "";
-  if (!file) return;
-  status.textContent = "Reading " + file.name + "...";
-  try {
-    const files = readZipNames(await file.arrayBuffer());
-    // Group: clients/<client>, this-week/<client>, firm/<subfolder>, everything else
-    const buckets = { "clients/": {}, "this-week/": {}, "firm/": {}, "other": {} };
-    for (const f of files) {
-      const parts = f.name.split("/");
-      let top = parts[0] + "/";
-      let bucket = buckets[top] ? top : "other";
-      let key, rest;
-      if (bucket === "other") {
-        key = parts.length > 1 ? parts[0] + "/" : "(top level)";
-        rest = parts.length > 1 ? parts.slice(1).join("/") : f.name;
-      } else {
-        key = parts.length > 2 ? parts[1] + "/" : "(files)";
-        rest = parts.length > 2 ? parts.slice(2).join("/") : parts.slice(1).join("/");
-      }
-      (buckets[bucket][key] = buckets[bucket][key] || []).push({ rest, size: f.size });
-    }
-    status.textContent = files.length + " files found in " + file.name;
-    out.appendChild(section("clients/", buckets["clients/"], true));
-    out.appendChild(section("this-week/", buckets["this-week/"], true));
-    out.appendChild(section("firm/", buckets["firm/"], true));
-    out.appendChild(section("Other files", buckets["other"], false));
-  } catch (e) {
-    status.textContent = "Could not read the zip: " + e.message;
-  }
-});
-</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+<script src="js/config.js"></script>
+<script src="js/forecast.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
