@@ -343,7 +343,11 @@ $("voiceStart").addEventListener("click", async () => {
     const { Conversation } = await import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.39.1/+esm");
     conversation = await Conversation.startSession({
       agentId,
-      clientTools: { run_forecast: async (params) => window.runForecastTool(params) },
+      clientTools: {
+        run_forecast: async (params) => window.runForecastTool(params),
+        get_situation: async () => window.getSituationTool(),
+        what_would_change_the_answer: async () => window.whatWouldChangeTool(),
+      },
       onConnect: () => { setStatus("Connected – speak now."); $("voiceStop").disabled = false; },
       onDisconnect: () => { setStatus("Not connected."); $("voiceStart").disabled = false; $("voiceStop").disabled = true; conversation = null; },
       onModeChange: ({ mode }) => setStatus(mode === "speaking" ? "Agent is speaking…" : "Listening…"),
