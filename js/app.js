@@ -455,7 +455,7 @@
         interaction: { mode: "index", intersect: false },
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${short(results[c.datasetIndex])}: ${money(c.parsed.y)}` } } },
         scales: { y: { border: { display: false }, grid: { color: "#DDE3EA", drawTicks: false }, ticks: { maxTicksLimit: 3, padding: 8, callback: (v) => money(v) } },
-          x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: $("chartBox").clientWidth < 520 ? 3 : 7, autoSkip: true, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
+          x: { border: { color: "#DDE3EA" }, grid: { display: false }, ticks: { maxTicksLimit: 7, autoSkip: true, autoSkipPadding: 24, maxRotation: 0, callback(v) { const l = this.getLabelForValue(v); return $("chartBox").clientWidth < 520 ? l.replace(/ \d{4}$/, "") : l; } } } } },
     });
   }
   $("tableToggle").addEventListener("click", () => {
