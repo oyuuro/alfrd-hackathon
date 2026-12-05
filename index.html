@@ -29,6 +29,10 @@
   .legend span { margin-right: 1.2rem; } .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: .3rem; }
   #err { color: #b91c1c; font-weight: 600; }
   .hidden { display: none; }
+  .status { font-size: 1.15rem; font-weight: 700; padding: .5rem .9rem; border-radius: 6px; display: inline-block; }
+  .status.draft { background: #fef3c7; color: #92400e; } .status.ok { background: #dcfce7; color: #166534; }
+  #fionaChecks li { margin: .5rem 0; } #fionaChecks button, #fionaReset { margin-right: .4rem; padding: .2rem .7rem; font-size: .9rem; cursor: pointer; }
+  .done { color: #166534; font-weight: 700; } .todo { color: #92400e; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -40,7 +44,8 @@
 <div id="status"></div><div id="err"></div>
 
 <div id="app" class="hidden">
-  <h2>The answer (draft for Fiona)</h2>
+  <h2>The answer</h2>
+  <p><span class="status draft" id="checkStatus" role="status">Draft – not checked by Fiona</span></p>
   <div class="answer" id="answer"></div>
 
   <h2>Three scenarios</h2>
@@ -61,7 +66,15 @@
   <div class="assume" id="assumptions"></div>
 
   <h2>Needs Fiona's check</h2>
+  <p class="small note">Fiona confirms or changes each assumption. Her decisions are saved in this browser only (nothing is sent anywhere,
+    and nothing is decided automatically). Changing a confirmed number means it needs confirming again.</p>
+  <h3>Assumptions to confirm</h3>
+  <ol id="fionaChecks"></ol>
+  <h3>Other points to check</h3>
   <ol id="fiona"></ol>
+  <h3>Decision log</h3>
+  <table id="fionaLog"></table>
+  <p><button type="button" id="fionaReset">Clear Fiona's decisions and log</button></p>
 
   <h2>Figures taken from the files <span class="tag f">from file</span></h2>
   <table id="sources"></table>
@@ -136,6 +149,7 @@ function renderAssumptions() {
       e.target.title = ok ? "" : `Not used: must be between ${lo} and ${hi}`;
       if (ok) { A[d.key] = v; recalc(); }
     });
+    $("a_" + d.key).addEventListener("change", () => { if (A[d.key] !== loadChecks().confirmed[d.key]) { logDecision(d, "Changed"); renderChecks(); } });
   }
 }
 
@@ -228,8 +242,55 @@ function renderDetail(results) {
   $("detail").innerHTML = h;
 }
 
+// Fiona's decisions live in localStorage only: { confirmed: { key: value }, log: [{ time, key, label, action, value }] }
+const CHECK_KEY = "larkhall-steamline-fiona-check-v1";
+function loadChecks() {
+  try { const c = JSON.parse(localStorage.getItem(CHECK_KEY)); if (c && typeof c.confirmed === "object" && Array.isArray(c.log)) return c; } catch (e) {}
+  return { confirmed: {}, log: [] };
+}
+function saveChecks(c) { try { localStorage.setItem(CHECK_KEY, JSON.stringify(c)); } catch (e) {} }
+function logDecision(d, action) {
+  const c = loadChecks();
+  if (action === "Confirmed") c.confirmed[d.key] = A[d.key]; else delete c.confirmed[d.key];
+  c.log.push({ time: new Date().toISOString(), key: d.key, label: d.label, action, value: A[d.key] });
+  saveChecks(c);
+}
+const isConfirmed = (c, key) => key in c.confirmed && c.confirmed[key] === A[key];
+
+function renderChecks() {
+  const c = loadChecks(), defs = assumptionDefs();
+  const done = defs.filter((d) => isConfirmed(c, d.key)).length;
+  const all = done === defs.length;
+  $("checkStatus").textContent = all ? `Checked by Fiona – all ${defs.length} assumptions confirmed` : `Draft – not checked by Fiona (${done} of ${defs.length} assumptions confirmed)`;
+  $("checkStatus").className = "status " + (all ? "ok" : "draft");
+  $("fionaChecks").innerHTML = defs.map((d) => {
+    const ok = isConfirmed(c, d.key);
+    return `<li>${d.fiona(A[d.key])}<br>
+      <span class="${ok ? "done" : "todo"}">${ok ? "✓ Confirmed" : "Not confirmed yet"}</span>
+      <button type="button" data-confirm="${d.key}" aria-label="Confirm: ${esc(d.label)}"${ok ? " disabled" : ""}>Confirm</button>
+      <button type="button" data-change="${d.key}" aria-label="Change: ${esc(d.label)}">Change</button></li>`;
+  }).join("");
+  const fmtTime = (t) => new Date(t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  $("fionaLog").innerHTML = c.log.length
+    ? `<tr><th>When</th><th>Assumption</th><th>Decision</th><th class="n">Value</th></tr>` +
+      c.log.slice().reverse().map((e) => `<tr><td>${esc(fmtTime(e.time))}</td><td>${esc(e.label)}</td><td>${esc(e.action)}</td><td class="n">${/\(£\)/.test(e.label) ? F.money(+e.value) : esc(e.value)}</td></tr>`).join("")
+    : `<tr><td class="note">No decisions yet.</td></tr>`;
+}
+$("fionaChecks").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  const d = assumptionDefs().find((x) => x.key === (b.dataset.confirm || b.dataset.change));
+  if (!d) return;
+  if (b.dataset.confirm) { logDecision(d, "Confirmed"); renderChecks(); $("fionaChecks").querySelector(`[data-change="${d.key}"]`).focus(); }
+  else { logDecision(d, "Asked to change"); renderChecks(); const inp = $("a_" + d.key); inp.scrollIntoView({ block: "center" }); inp.focus(); inp.select(); }
+});
+$("fionaReset").addEventListener("click", () => {
+  if (confirm("Clear all of Fiona's decisions and the log in this browser?")) { localStorage.removeItem(CHECK_KEY); renderChecks(); }
+});
+
 function renderFiona() {
-  const items = assumptionDefs().map((d) => d.fiona(A[d.key]));
+  renderChecks();
+  const items = [];
   const vt = pack.green.validTo, pv = pack.packaging.validTo;
   if (vt) items.push(`Bluebell's green-coffee prices are only agreed until ${F.prettyDate(vt.value)} (${fmtSrc(vt.source)}), but Steamline starts ${F.prettyDate(pack.offer.startDate.value)} and wants a 12-month fixed price.`);
   if (pv) items.push(`Pressmark's packaging prices are only agreed until ${F.prettyDate(pv.value)} (${fmtSrc(pv.source)}).`);
