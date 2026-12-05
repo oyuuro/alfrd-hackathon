@@ -80,7 +80,8 @@ document.getElementById("zip").addEventListener("change", async (ev) => {
       kgPerCarton: 12, buyDaysBefore: 7, invoiceDelayDays: 0, baselineWeeklyIn: pack.baseline.weeklyIn.value, baselineWeeklyOut: pack.baseline.weeklyOut.value, buffer: 0 };
     show("real", runChecks(F.makeInputs(pack, a)));
   } catch (e) {
-    document.getElementById("real").innerHTML = `<li class="fail">Could not read the zip: ${e.message}</li>`;
+    document.getElementById("real").innerHTML = `<li class="fail"></li>`;
+    document.querySelector("#real li").textContent = "Could not read the zip: " + e.message;
   }
 });
 </script>
