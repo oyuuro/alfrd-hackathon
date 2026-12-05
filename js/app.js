@@ -459,6 +459,12 @@
     const c = e.target.closest("[data-confirm]"), ch = e.target.closest("[data-change]");
     if (c) {
       const d = defs().find((x) => x.key === c.dataset.confirm);
+      const el = $("a_" + d.key), v = parseFloat(el.value);
+      if (!isConfirmed(d) && (isNaN(v) || v !== A[d.key])) {
+        el.setAttribute("aria-invalid", "true");
+        $("e_" + d.key).textContent = "Enter a valid number (and press Enter) before confirming.";
+        el.focus(); return;
+      }
       if (isConfirmed(d)) { delete state.confirmed[d.key]; log(`Reopened "${d.label}"`); }
       else { state.confirmed[d.key] = { t: new Date().toISOString(), value: A[d.key] }; log(`Confirmed "${d.label}" = ${fmtVal(d, A[d.key])}`); }
       save(); recalc();
