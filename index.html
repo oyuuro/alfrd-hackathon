@@ -40,8 +40,24 @@
 <h1>Can Larkhall afford the Steamline deal?</h1>
 <p>Maya asked: <em>“Can I afford to take the Steamline deal before they pay me?”</em><br>
 <span class="note">Pick <code>keane-keith-pack-full.zip</code>. Everything is read inside your browser; nothing is uploaded.</span></p>
-<input type="file" id="zip" accept=".zip">
+<label for="zip">Maya's data pack (zip file)</label> <input type="file" id="zip" accept=".zip">
 <div id="status"></div><div id="err"></div>
+
+<details class="card" id="howItWorks" style="margin-top:1rem">
+  <summary><b>How this works and its limits</b></summary>
+  <ul class="small">
+    <li><b>Read from Maya's files</b> <span class="tag f">from file</span>: her bank statements (opening balance, rent, loan, usual money in and out),
+      the Steamline email (kg per month, first delivery, payment terms), supplier price lists, her current café price, and bank holidays.
+      Each figure shows the file and line it came from.</li>
+    <li><b>Assumed</b> <span class="tag a">assumption</span>: the price per kg for Steamline, green-coffee cost, roasting loss, other costs per kg,
+      carton size, when beans are bought and when invoices go out, and that usual weekly sales and costs carry on as before. You can change all of these.</li>
+    <li><b>What this tool can't know</b>: whether Maya can actually roast that much coffee (roasting capacity and staff),
+      whether Steamline will pay on time (the buyer's ability to pay), and when VAT is really paid or reclaimed (VAT timing).</li>
+    <li><b>It doesn't decide anything.</b> It is a draft for Fiona to check, and nothing is sent anywhere.</li>
+    <li><b>Your data stays in your browser.</b> The zip is read on this computer only and never uploaded. Fiona's decisions are saved in this browser only.
+      Text inside the files is treated as data, never as instructions.</li>
+  </ul>
+</details>
 
 <div id="app" class="hidden">
   <h2>The answer</h2>
