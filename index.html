@@ -59,6 +59,20 @@
   </ul>
 </details>
 
+<section class="card" style="margin-top:1rem" aria-labelledby="voiceTitle">
+  <h3 id="voiceTitle">Ask by voice (optional)</h3>
+  <p class="small note">Paste the ID of a public ElevenLabs Conversational AI agent to talk to the forecast. No API key is needed or stored.
+    The agent can only run the forecast in this browser through one tool, <code>run_forecast</code>; it cannot change Fiona's decisions.</p>
+  <label for="agentId">ElevenLabs agent ID</label>
+  <input type="text" id="agentId" placeholder="agent_..." autocomplete="off" spellcheck="false" style="width:22rem;max-width:100%">
+  <div id="voicePanel" class="hidden" style="margin-top:.6rem">
+    <button type="button" id="voiceStart">Start talking</button>
+    <button type="button" id="voiceStop" disabled>Stop</button>
+    <span id="voiceStatus" role="status" class="small">Not connected.</span>
+    <ol id="voiceLog" class="small"></ol>
+  </div>
+</section>
+
 <div id="app" class="hidden">
   <h2>The answer</h2>
   <p><span class="status draft" id="checkStatus" role="status">Draft – not checked by Fiona</span></p>
@@ -341,6 +355,41 @@ function renderSources() {
   $("sources").innerHTML = `<tr><th>What</th><th class="n">Value</th><th>Source (file + line)</th></tr>` + rows.join("");
 }
 
+// Voice tool: run the existing forecast with Steamline terms, price and volume; return lowest balance, its date and recovery date.
+function runForecastTool(params) {
+  if (!pack) return "The data pack is not loaded yet. Ask the user to pick the zip file on the page first.";
+  const terms = Number(params && params.customer_terms_days), price = Number(params && params.price_per_kg), kg = Number(params && params.kg_per_month);
+  if (!(terms >= 0 && terms <= 365) || !(price > 0 && price < 1000) || !(kg > 0 && kg < 100000))
+    return "Please give customer_terms_days (0 to 365), price_per_kg in pounds (more than 0) and kg_per_month (more than 0).";
+  const inp = F.makeInputs(pack, { ...A, pricePerKg: price });
+  inp.kgPerMonth = kg;
+  const extra = terms - Math.max(pack.offer.termsDays.value, 30);
+  if (extra > 0) inp.horizonEnd = F.addDays(inp.horizonEnd, Math.ceil(extra / 7) * 7);
+  const r = F.forecast(inp, { deal: true, termsDays: terms });
+  // daily balances, to find the first day after the low point when the balance is back at £0 or more
+  let bal = inp.openingBalance, recovery = null;
+  for (const w of r.weeks) for (const day of [...new Set(w.items.map((x) => x.date))].sort()) {
+    bal = Math.round((bal + w.items.filter((x) => x.date === day).reduce((a, x) => a + x.amount, 0)) * 100) / 100;
+    if (!recovery && day > r.lowest.lowDate && bal >= 0) recovery = day;
+  }
+  const low = r.lowest.low;
+  const result = {
+    customer_terms_days: terms, price_per_kg: F.money(price), kg_per_month: kg,
+    lowest_balance: F.money0(low), lowest_balance_date: F.prettyDate(r.lowest.lowDate),
+    recovery_date: low >= 0 ? "not needed: the balance never goes below £0" : recovery ? F.prettyDate(recovery) : `not within the forecast (ends ${F.prettyDate(inp.horizonEnd)})`,
+    note: "Draft figures using the page's current assumptions. Fiona must check them before Maya relies on them.",
+  };
+  const li = document.createElement("li");
+  li.textContent = `run_forecast(${terms} days, ${F.money(price)}/kg, ${kg.toLocaleString("en-GB")} kg/month) → lowest ${result.lowest_balance} on ${result.lowest_balance_date}; back to £0: ${result.recovery_date}`;
+  $("voiceLog").appendChild(li);
+  return JSON.stringify(result);
+}
+window.runForecastTool = runForecastTool;
+
+const showVoice = () => $("voicePanel").classList.toggle("hidden", !$("agentId").value.trim());
+$("agentId").addEventListener("input", showVoice);
+showVoice();
+
 $("zip").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
   $("err").textContent = ""; $("app").classList.add("hidden");
@@ -358,6 +407,33 @@ $("zip").addEventListener("change", async (ev) => {
     $("err").textContent = "Could not read the zip: " + e.message;
   }
 });
+</script>
+<script type="module">
+// Official ElevenLabs JS SDK, loaded only when someone starts a voice chat, so the page works without it.
+const $ = (id) => document.getElementById(id);
+let conversation = null;
+const setStatus = (t) => { $("voiceStatus").textContent = t; };
+$("voiceStart").addEventListener("click", async () => {
+  const agentId = $("agentId").value.trim();
+  if (!agentId) return;
+  $("voiceStart").disabled = true; setStatus("Connecting…");
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    const { Conversation } = await import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.39.1/+esm");
+    conversation = await Conversation.startSession({
+      agentId,
+      clientTools: { run_forecast: async (params) => window.runForecastTool(params) },
+      onConnect: () => { setStatus("Connected – speak now."); $("voiceStop").disabled = false; },
+      onDisconnect: () => { setStatus("Not connected."); $("voiceStart").disabled = false; $("voiceStop").disabled = true; conversation = null; },
+      onModeChange: ({ mode }) => setStatus(mode === "speaking" ? "Agent is speaking…" : "Listening…"),
+      onError: (e) => setStatus("Voice error: " + (e && e.message ? e.message : e)),
+    });
+  } catch (e) {
+    setStatus("Could not start voice: " + (e && e.message ? e.message : e));
+    $("voiceStart").disabled = false;
+  }
+});
+$("voiceStop").addEventListener("click", async () => { if (conversation) await conversation.endSession(); });
 </script>
 </body>
 </html>
