@@ -120,15 +120,22 @@ function assumptionDefs() {
   ];
 }
 
+const LIMITS = { roastLossPct: [0, 99], kgPerCarton: [1, Infinity], buffer: [-Infinity, Infinity] };
 function renderAssumptions() {
   const box = $("assumptions");
   box.innerHTML = "";
   for (const d of assumptionDefs()) {
     if (!(d.key in A)) A[d.key] = d.def;
+    const [lo, hi] = LIMITS[d.key] || [0, Infinity];
     box.insertAdjacentHTML("beforeend", `<label for="a_${d.key}"><span class="tag a">assumption</span> ${esc(d.label)}</label>
-      <input type="number" id="a_${d.key}" step="${d.step}" value="${A[d.key]}">
+      <input type="number" id="a_${d.key}" step="${d.step}" value="${A[d.key]}"${isFinite(lo) ? ` min="${lo}"` : ""}${isFinite(hi) ? ` max="${hi}"` : ""}>
       <div class="hint small note">${d.hint}</div>`);
-    $("a_" + d.key).addEventListener("input", (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) { A[d.key] = v; recalc(); } });
+    $("a_" + d.key).addEventListener("input", (e) => {
+      const v = parseFloat(e.target.value), ok = !isNaN(v) && v >= lo && v <= hi;
+      e.target.style.outline = ok ? "" : "2px solid #dc2626";
+      e.target.title = ok ? "" : `Not used: must be between ${lo} and ${hi}`;
+      if (ok) { A[d.key] = v; recalc(); }
+    });
   }
 }
 
